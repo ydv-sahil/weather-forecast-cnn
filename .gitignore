@@ -1,0 +1,17 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Local tool settings (not part of the project)
+.claude/
+
+# LaTeX build files, if the paper is compiled locally
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+
+# Operating-system files
+Thumbs.db
+desktop.ini
+.DS_Store

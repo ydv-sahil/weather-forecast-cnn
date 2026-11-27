@@ -1,0 +1,5 @@
+variant,RMSE_mean,RMSE_std,MAE_mean,MAE_std,delta_RMSE,delta_RMSE_pct,p_value_vs_full
+Full 1D-CNN,1.7357,0.0130,1.2054,0.0114,0.0000,0.0000,
+Abl. 1: 1 conv layer,1.7283,0.0075,1.2056,0.0101,-0.0074,-0.4280,0.3862
+Abl. 2: no Humidity/Pressure,1.7345,0.0032,1.2059,0.0047,-0.0012,-0.0692,0.8669
+Abl. 3: 3-day window,1.7249,0.0143,1.2078,0.0079,-0.0108,-0.6213,0.2624
