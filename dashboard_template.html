@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<!--
+  Dashboard TEMPLATE. Do not open this file directly.
+  Run  python 06_build_dashboard.py  : it fills in the results and writes dashboard.html.
+  Everything (data, trained models, charts, images) ends up inside one file.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1D-CNN Weather Forecasting · Dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f7; --surface: #ffffff; --surface-2: #f8f8f6; --border: #e3e4e8; --grid: #eceef1;
+    --text: #0e1116; --text2: #4d5562; --muted: #8a919c;
+    --accent: #2a78d6; --accent-soft: rgba(42, 120, 214, 0.10);
+    --c-actual: #1d2330; --c-patiala: #2a78d6; --c-mumbai: #eb6834; --c-delhi: #1baf7a;
+    --c-mlp: #6250d6; --c-ridge: #e87ba4; --c-pers: #8a919c; --c-worse: #eb6834;
+    --good: #1a7f37; --good-bg: #e6f4ea; --warn: #9a6700; --warn-bg: #fff4d6; --neutral-bg: #eef0f3;
+    --shade: rgba(42, 120, 214, 0.07); --band: rgba(138, 145, 156, 0.20);
+    --sun: #f2a900; --cloud: #c3cbd6; --cloud-dark: #9aa5b4; --rain: #2a78d6;
+    --hero-day: linear-gradient(135deg, #e3efff 0%, #f6f9ff 55%, #ffffff 100%);
+    --hero-night: linear-gradient(135deg, #1f2a4a 0%, #2b3866 60%, #34437a 100%);
+    --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #0f1115; --surface: #171a20; --surface-2: #1d2128; --border: #2a2f38; --grid: #242931;
+      --text: #eef0f3; --text2: #b4bac4; --muted: #808895;
+      --accent: #3987e5; --accent-soft: rgba(57, 135, 229, 0.16);
+      --c-actual: #eef0f3; --c-patiala: #3987e5; --c-mumbai: #d95926; --c-delhi: #199e70;
+      --c-mlp: #9085e9; --c-ridge: #d55181; --c-pers: #808895; --c-worse: #d95926;
+      --good: #4ac26b; --good-bg: #15301f; --warn: #e3b341; --warn-bg: #3a2e10; --neutral-bg: #242932;
+      --shade: rgba(57, 135, 229, 0.12); --band: rgba(128, 136, 149, 0.22);
+      --cloud: #8d98a8; --cloud-dark: #6b7686;
+      --hero-day: linear-gradient(135deg, #16263f 0%, #1b2537 60%, #171a20 100%);
+      --hero-night: linear-gradient(135deg, #141a33 0%, #1c2447 60%, #232d57 100%);
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  button { font: inherit; }
+
+  /* ---------- app header + tabs ---------- */
+  header { background: var(--surface); padding: 18px 32px 12px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .logo { width: 40px; height: 40px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none; }
+  .titles { flex: 1 1 400px; }
+  header h1 { margin: 0; font-size: 21px; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; color: var(--text2); font-size: 13.5px; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pill { font-size: 12px; color: var(--text2); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+  nav { display: flex; gap: 2px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20;
+        background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 28px; }
+  nav button { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text2);
+               padding: 11px 13px; font-weight: 500; font-size: 14px; cursor: pointer; }
+  nav button:hover { color: var(--text); }
+  nav button.active { color: var(--text); border-bottom-color: var(--accent); }
+  .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e5484d; margin-right: 6px; vertical-align: 1px;
+              box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.6); animation: pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 6px rgba(229, 72, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, 0); } }
+  @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+  main { max-width: 1320px; margin: 0 auto; padding: 24px 32px 40px; }
+  section { display: none; }
+  section.active { display: block; }
+  h2 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  h3 { font-size: 15.5px; margin: 0 0 2px; }
+  .lead { color: var(--text2); margin: 0 0 20px; max-width: 920px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+          margin-bottom: 20px; box-shadow: var(--shadow); }
+  .card .sub { color: var(--text2); font-size: 13.5px; margin: 0 0 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .grid2 > .card { margin-bottom: 0; }
+  @media (max-width: 960px) { .grid2, .live-grid { grid-template-columns: 1fr !important; } main, header, nav { padding-left: 16px; padding-right: 16px; } }
+
+  /* ---------- KPI tiles ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .kpi .label { color: var(--text2); font-size: 13px; }
+  .kpi .value { font-size: 27px; font-weight: 650; letter-spacing: -0.02em; margin: 2px 0; font-variant-numeric: tabular-nums; }
+  .kpi .note { color: var(--muted); font-size: 12.5px; }
+
+  /* ---------- tables, badges ---------- */
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text2); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.03em; }
+  td.num, th.num { text-align: right; }
+  tr:last-child td { border-bottom: none; }
+  .best { font-weight: 700; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .badge.yes { background: var(--good-bg); color: var(--good); }
+  .badge.no { background: var(--neutral-bg); color: var(--text2); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+
+  /* ---------- controls ---------- */
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 10px; }
+  .chips, .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip, .seg button { font-size: 13px; border: 1px solid var(--border); background: var(--surface);
+                       color: var(--text2); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .chip[aria-pressed="true"] { color: var(--text); border-color: var(--text2); }
+  .chip[aria-pressed="false"] .sw { opacity: 0.25; }
+  .chip:disabled { cursor: default; }
+  .seg button.active { background: var(--text); color: var(--surface); border-color: var(--text); }
+  .seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+  select, input[type=search] { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+           background: var(--surface); color: var(--text); }
+  .ctl-label { color: var(--text2); font-size: 13px; margin-right: 6px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text2); margin-bottom: 6px; }
+
+  /* ---------- charts ---------- */
+  .chart-host { position: relative; width: 100%; }
+  svg.chart { display: block; overflow: visible; }
+  svg .grid { stroke: var(--grid); stroke-width: 1; }
+  svg .axis { stroke: var(--muted); stroke-width: 1; }
+  svg .tick { fill: var(--text2); font-size: 12px; }
+  svg .axis-label { fill: var(--text2); font-size: 12.5px; }
+  svg .shade { fill: var(--shade); }
+  svg .band { fill: var(--band); }
+  svg .hit { fill: transparent; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,0.14);
+         white-space: nowrap; z-index: 5; display: none; font-variant-numeric: tabular-nums; }
+  .tip .t-title { font-weight: 600; margin-bottom: 3px; }
+  .tip .t-row { display: flex; align-items: center; gap: 4px; }
+  .tip .t-row b { margin-left: auto; padding-left: 14px; }
+
+  /* ---------- live forecast ---------- */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 18px; }
+  .search { position: relative; flex: 0 1 300px; }
+  .search input { width: 100%; padding-left: 32px; }
+  .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); }
+  .dropdown { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--surface); border: 1px solid var(--border);
+              border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); z-index: 30; overflow: hidden; display: none; }
+  .dropdown button { display: block; width: 100%; text-align: left; background: none; border: none; color: var(--text); padding: 9px 12px; cursor: pointer; }
+  .dropdown button:hover, .dropdown button.focus { background: var(--accent-soft); }
+  .dropdown small { color: var(--text2); }
+  .status { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--text2); font-size: 13px; }
+  .icon-btn { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 8px; padding: 5px 11px; cursor: pointer; font-size: 13px; }
+  .live-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .live-grid > .card { margin-bottom: 0; }
+  .hero { background: var(--hero-day); position: relative; overflow: hidden; }
+  .hero.night { background: var(--hero-night); color: #eef0f6; }
+  .hero.night .sub, .hero.night .h-meta, .hero.night .stat .k { color: #c5cbe0; }
+  .hero.night .stat { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.12); }
+  .h-place { font-size: 20px; font-weight: 650; }
+  .h-meta { color: var(--text2); font-size: 13.5px; }
+  .h-main { display: flex; align-items: center; gap: 18px; margin: 14px 0 8px; flex-wrap: wrap; }
+  .h-temp { font-size: 64px; font-weight: 300; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .h-temp sup { font-size: 26px; font-weight: 400; vertical-align: top; margin-left: 2px; }
+  .h-desc { font-size: 17px; font-weight: 600; }
+  .stats4 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .stat { background: rgba(255,255,255,0.55); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; }
+  @media (prefers-color-scheme: dark) { .stat { background: rgba(255,255,255,0.04); } }
+  .stat .k { color: var(--text2); font-size: 12px; }
+  .stat .v { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; }
+  .cnn-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .cnn-row:last-of-type { border-bottom: none; }
+  .cnn-when { font-weight: 600; }
+  .cnn-basis { color: var(--text2); font-size: 12.5px; grid-column: 1 / -1; }
+  .cnn-val { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; text-align: right; font-variant-numeric: tabular-nums; }
+  .cnn-val small { font-size: 14px; font-weight: 500; color: var(--text2); }
+  .cnn-cmp { color: var(--text2); font-size: 13px; }
+  .cnn-cmp b { color: var(--text); }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 10px; line-height: 1.45; }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+  @media (max-width: 960px) { .days { grid-template-columns: repeat(4, 1fr); } }
+  .day { border: 1px solid var(--border); border-radius: 10px; padding: 10px; text-align: center; background: var(--surface-2); }
+  .day.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .day .dn { font-weight: 600; font-size: 13.5px; }
+  .day .dd { color: var(--muted); font-size: 12px; }
+  .day .tt { font-variant-numeric: tabular-nums; font-size: 14px; margin-top: 2px; }
+  .day .tt b { font-size: 16px; }
+  .range { position: relative; height: 5px; border-radius: 3px; background: var(--grid); margin: 7px 4px 6px; }
+  .range span { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, #6aa8ef, #f2a900, #eb6834); }
+  .day .rp { font-size: 12px; color: var(--rain); font-weight: 600; }
+  .day .cnn-tag { margin-top: 5px; font-size: 11.5px; color: var(--accent); font-weight: 600; }
+  .skeleton { opacity: 0.45; transition: opacity 0.2s; pointer-events: none; }
+  .error-card { border-color: #e5484d; }
+
+  /* ---------- overview ---------- */
+  .findings { margin: 0; padding-left: 20px; }
+  .findings li { margin-bottom: 8px; }
+  .pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .step { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; background: var(--surface-2); }
+  .step b { display: block; font-size: 14px; }
+  .step span { color: var(--text2); font-size: 13px; }
+  .callout { border-left: 3px solid var(--accent); padding: 8px 14px; background: var(--surface-2); border-radius: 0 8px 8px 0; margin-top: 12px; font-size: 14px; }
+  .layer-shape { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  figure { margin: 0 0 24px; }
+  figure img { width: 100%; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+  figcaption { color: var(--text2); font-size: 13.5px; margin-top: 6px; }
+  footer { color: var(--muted); font-size: 12.5px; text-align: center; padding: 0 16px 24px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 17l4-6 4 3 4-7 6 9"/><path d="M3 21h18"/></svg>
+  </div>
+  <div class="titles">
+    <h1>Weather Forecasting with a 1D Convolutional Neural Network</h1>
+    <p>Next-day maximum temperature from the past 7 days of 5 weather variables · Open-Meteo daily data 2021–2025</p>
+  </div>
+  <div class="meta" id="meta"></div>
+</header>
+<nav id="tabs">
+  <button data-tab="live"><span class="live-dot"></span>Live Forecast</button>
+  <button data-tab="overview">Overview</button>
+  <button data-tab="stats">1 · Statistical Analysis</button>
+  <button data-tab="ablation">2 · Ablation Study</button>
+  <button data-tab="cross">3 · Cross-Dataset</button>
+  <button data-tab="model">Model &amp; Data</button>
+  <button data-tab="figures">Report Figures</button>
+</nav>
+
+<main>
+  <!-- ======================= LIVE FORECAST ======================= -->
+  <section id="live">
+    <div class="toolbar">
+      <div class="seg" id="lv-cities" role="group" aria-label="City"></div>
+      <div class="search">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color:var(--muted)"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="lv-search" placeholder="Search any city in India…" autocomplete="off" aria-label="Search city">
+        <div class="dropdown" id="lv-results"></div>
+      </div>
+      <div class="status"><span id="lv-updated"></span><button class="icon-btn" id="lv-refresh" title="Download the latest data">↻ Refresh</button></div>
+    </div>
+    <div class="card error-card" id="lv-error" hidden></div>
+    <div id="lv-body">
+      <div class="live-grid">
+        <div class="card hero" id="lv-hero"></div>
+        <div class="card" id="lv-cnn"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div><h3>Next 24 hours</h3><p class="sub">Temperature and chance of rain from the Open-Meteo forecast. Hover for details.</p></div></div>
+        <div class="chart-host" id="lv-hourly"></div>
+      </div>
+      <div class="card">
+        <h3>7-day outlook</h3>
+        <p class="sub">Daily maximum / minimum and chance of rain from Open-Meteo's numerical weather forecast. The 1D-CNN forecast for tomorrow is shown for comparison.</p>
+        <div class="days" id="lv-days"></div>
+      </div>
+      <div class="card">
+        <h3>What the 1D-CNN sees</h3>
+        <p class="sub" id="lv-inputs-sub"></p>
+        <div id="lv-inputs"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= OVERVIEW ======================= -->
+  <section id="overview">
+    <h2>Project at a glance</h2>
+    <p class="lead">A 1D-CNN predicts <b>tomorrow's maximum temperature</b> from the <b>past 7 days</b> of 5 weather measurements.
+      It was trained on Patiala 2021–2024, tested on the unseen year 2025, and evaluated three ways:
+      statistics over 5 seeds, an ablation study, and transfer to Delhi and Mumbai.</p>
+    <div class="kpis" id="ov-kpis"></div>
+    <div class="card">
+      <h3>Key findings</h3>
+      <p class="sub">Generated from the result files, so the text always matches the numbers.</p>
+      <ul class="findings" id="ov-findings"></ul>
+    </div>
+    <div class="card">
+      <h3>Pipeline</h3>
+      <p class="sub">One script per step. Every number on this dashboard was computed by scripts 03–05.</p>
+      <div class="pipeline" id="ov-pipeline"></div>
+    </div>
+  </section>
+
+  <!-- ======================= STATISTICS ======================= -->
+  <section id="stats">
+    <h2>Evaluation 1 · Statistical analysis</h2>
+    <p class="lead">Each neural model is trained 5 times (seeds 42, 101, 202, 303, 404), so a single lucky run cannot decide the result.
+      Paired t-tests then check whether the differences are real or random chance (significant if p &lt; 0.05).</p>
+    <div class="card">
+      <h3>Forecast vs actual · Patiala, test year 2025</h3>
+      <p class="sub">Hover to read the values for any day. Click a model to show or hide it, and zoom into a season with the buttons.</p>
+      <div class="controls"><div class="chips" id="st-chips"></div><div class="seg" id="st-range"></div></div>
+      <div class="chart-host" id="st-line"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>Test results (mean ± std over 5 seeds)</h3>
+        <p class="sub">Lower RMSE / MAE is better; R² closer to 1 is better. <b>Bold</b> = best in column.</p>
+        <div id="st-table"></div>
+      </div>
+      <div class="card">
+        <h3>RMSE of every training run</h3>
+        <p class="sub">Each dot is one seed and the bar marks the mean. Ridge and Persistence have no randomness, so they have a single value.</p>
+        <div class="chart-host" id="st-dots"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Paired t-tests</h3>
+      <p class="sub">Negative t = the 1D-CNN has the lower error. The daily tests compare the 365 daily absolute errors
+        (their day-to-day autocorrelation is ≈ 0, so treating the days as independent is valid).</p>
+      <div id="st-ttests"></div>
+    </div>
+  </section>
+
+  <!-- ======================= ABLATION ======================= -->
+  <section id="ablation">
+    <h2>Evaluation 2 · Ablation study</h2>
+    <p class="lead">Each variant removes one component, is retrained with the same 5 seeds, and is tested on the same 2025 days.
+      If the error goes <b>up</b> (Δ RMSE &gt; 0), the removed component was helping.</p>
+    <div class="card">
+      <h3>Variants</h3>
+      <p class="sub">p-value = paired t-test of the variant's 5 RMSEs against the Full model's 5 RMSEs.</p>
+      <div id="ab-table"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h3>Δ RMSE compared with the Full model</h3>
+        <p class="sub">The grey band is normal seed-to-seed noise (±1 std of the Full model). Bars inside it are too small to mean anything.</p>
+        <div class="chart-host" id="ab-delta"></div>
+      </div>
+      <div class="card">
+        <h3>RMSE of every run, per variant</h3>
+        <p class="sub">Each dot is one seed; the bar marks the mean.</p>
+        <div class="chart-host" id="ab-dots"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= CROSS-DATASET ======================= -->
+  <section id="cross">
+    <h2>Evaluation 3 · Cross-dataset validation</h2>
+    <p class="lead">The CNN trained <b>only on Patiala</b> is used on two new cities <b>without retraining</b> (zero-shot) and compared with
+      the same CNN trained on each city itself. <b>Delhi</b> shares Patiala's inland climate (near transfer);
+      <b>Mumbai</b> is coastal and at sea level (far transfer). All numbers are means over 5 seeds on the 2025 test year.</p>
+    <div class="card">
+      <h3>Near vs far transfer</h3>
+      <p class="sub">Gap = zero-shot RMSE − in-domain RMSE. p = paired t-test over the 5 seeds.</p>
+      <div id="cr-summary"></div>
+    </div>
+    <div class="controls"><span class="ctl-label">Show details for</span><div class="seg" id="cr-city"></div></div>
+    <div class="kpis" id="cr-kpis"></div>
+    <div class="grid2">
+      <div class="card">
+        <h3>RMSE of every run</h3>
+        <p class="sub">Each dot is one seed; the bar marks the mean. Zero-shot = Patiala model, in-domain = model trained on this city.</p>
+        <div class="chart-host" id="cr-dots"></div>
+      </div>
+      <div class="card">
+        <h3>Why do the cities differ? Input shift</h3>
+        <p class="sub">2025 average of each input, in Patiala standard deviations (0 = typical Patiala value).</p>
+        <div class="legend" id="cr-shift-legend"></div>
+        <div class="chart-host" id="cr-shift"></div>
+        <div class="callout" id="cr-shift-note"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 id="cr-line-title"></h3>
+      <p class="sub">Seed-42 models. Hover for daily values; click a model to show or hide it.</p>
+      <div class="controls"><div class="chips" id="cr-chips"></div><div class="seg" id="cr-range"></div></div>
+      <div class="chart-host" id="cr-line"></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3 id="cr-par-zero-title"></h3>
+        <p class="sub">Points on the dashed line are perfect forecasts. Hover a point for its date.</p>
+        <div class="chart-host" id="cr-par-zero"></div></div>
+      <div class="card"><h3 id="cr-par-in-title"></h3>
+        <p class="sub">Same axes as the left plot, so the two can be compared directly.</p>
+        <div class="chart-host" id="cr-par-in"></div></div>
+    </div>
+  </section>
+
+  <!-- ======================= MODEL & DATA ======================= -->
+  <section id="model">
+    <h2>Model &amp; data</h2>
+    <p class="lead">The architecture below is read from the real PyTorch model by passing a test input through it,
+      so the shapes and weight counts are exact.</p>
+    <div class="grid2" style="grid-template-columns: 1.35fr 1fr">
+      <div class="card">
+        <h3>1D-CNN architecture</h3>
+        <p class="sub" id="md-arch-sub"></p>
+        <div id="md-arch"></div>
+      </div>
+      <div class="card">
+        <h3>Training settings</h3>
+        <p class="sub">Identical for every neural model in the project.</p>
+        <div id="md-settings"></div>
+        <div class="callout" id="md-selftest"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Dataset explorer · 5 years of daily weather</h3>
+      <p class="sub">The shaded area is the test year 2025, never used for training. Select <b>Surface pressure</b>: Mumbai is always higher
+        because it is at sea level.</p>
+      <div class="controls">
+        <span><span class="ctl-label">Variable</span><select id="md-feature"></select></span>
+        <div class="chips" id="md-chips"></div>
+      </div>
+      <div class="chart-host" id="md-line"></div>
+    </div>
+    <div class="card">
+      <h3>Dataset summary</h3>
+      <p class="sub">All 1826 days per city (2021-01-01 to 2025-12-31). Missing values filled: 0. Shown as mean (min – max).</p>
+      <div id="md-summary"></div>
+    </div>
+  </section>
+
+  <!-- ======================= FIGURES ======================= -->
+  <section id="figures">
+    <h2>Report figures</h2>
+    <p class="lead">The static PNG charts created by scripts 03–05 (also saved in the <code>results/</code> folder) for the written report.</p>
+    <div id="fig-list"></div>
+  </section>
+</main>
+<footer id="footer"></footer>
+
+<script>
+// The results and trained models are inserted here by 06_build_dashboard.py.
+const DATA = /*__DATA__*/null;
+
+// ===========================================================================
+// Small helpers
+// ===========================================================================
+const NS = "http://www.w3.org/2000/svg";
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 3) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : Number(v).toFixed(d);
+const signed = (v, d = 3) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+const pFmt = p => p < 0.001 ? "< 0.001" : p.toFixed(3);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const prettyDate = s => { const [y, m, d] = s.split("-"); return `${+d} ${MONTHS[+m - 1]} ${y}`; };
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function el(tag, attrs = {}, parent = null, text = null) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function niceTicks(lo, hi, count = 5) {
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const raw = (hi - lo) / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= raw - 1e-12);
+  const ticks = [];
+  for (let v = Math.floor(lo / step) * step; v <= Math.ceil(hi / step) * step + step * 1e-6; v += step) ticks.push(+v.toFixed(10));
+  ticks.decimals = step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step) - 1e-9));
+  return ticks;
+}
+
+function badge(kind, text) { return `<span class="badge ${kind}">${text}</span>`; }
+const sig = (ok, yes, no) => ok ? badge("yes", "✓ " + yes) : badge("no", "– " + no);
+
+function makeTip(host) {
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  host.appendChild(tip);
+  return {
+    show(html, x, y) {
+      tip.innerHTML = html; tip.style.display = "block";
+      const w = tip.offsetWidth, hostW = host.clientWidth;
+      tip.style.left = (x + 16 + w > hostW ? x - w - 16 : x + 16) + "px";
+      tip.style.top = Math.max(0, y - tip.offsetHeight / 2) + "px";
+    },
+    hide() { tip.style.display = "none"; }
+  };
+}
+
+function mousePos(svg, evt, W, H) {
+  const r = svg.getBoundingClientRect();
+  return [(evt.clientX - r.left) * W / r.width, (evt.clientY - r.top) * H / r.height];
+}
+
+function table(headers, rows) {
+  const th = headers.map(h => `<th class="${h.num ? "num" : ""}">${h.label}</th>`).join("");
+  const tr = rows.map(r => "<tr>" + r.map((c, k) => `<td class="${headers[k].num ? "num" : ""}">${c}</td>`).join("") + "</tr>").join("");
+  return `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+}
+
+function kpiTiles(host, tiles) {
+  host.innerHTML = tiles.map(([l, v, n]) => `<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+}
+
+// ===========================================================================
+// Chart: line chart with hover crosshair. series: [{name, color, values, width, visible, dash}]
+// x is either daily dates ("YYYY-MM-DD") or any labels with o.xTick(i) / o.xTitle(i)
+// ===========================================================================
+function lineChart(host, o) {
+  host.innerHTML = "";
+  const W = Math.max(host.clientWidth, 320), H = o.height || 330;
+  const m = { l: 54, r: 14, t: 14, b: 34 };
+  const n = (o.dates || o.labels).length;
+  const [i0, i1] = o.range || [0, n - 1];
+  const vis = o.series.filter(s => s.visible !== false);
+  let lo = Infinity, hi = -Infinity;
+  for (const s of vis) for (let i = i0; i <= i1; i++) if (s.values[i] !== null) { lo = Math.min(lo, s.values[i]); hi = Math.max(hi, s.values[i]); }
+  if (!vis.length || lo === Infinity) { lo = 0; hi = 1; }
+  const yt = niceTicks(lo, hi, o.yTicks || 5);
+  const x = i => m.l + (i - i0) / Math.max(1, i1 - i0) * (W - m.l - m.r);
+  const y = v => H - m.b - (v - yt[0]) / (yt[yt.length - 1] - yt[0]) * (H - m.t - m.b);
+  const svg = el("svg", { class: "chart", width: W, height: H, viewBox: `0 0 ${W} ${H}` }, host);
+
+  if (o.shadeFrom !== undefined && o.shadeFrom <= i1) {
+    const xs = x(Math.max(o.shadeFrom, i0));
+    el("rect", { class: "shade", x: xs, y: m.t, width: W - m.r - xs, height: H - m.t - m.b }, svg);
+    el("text", { class: "tick", x: xs + 6, y: m.t + 14 }, svg, o.shadeLabel || "");
+  }
+  for (const v of yt) {
+    el("line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }, svg);
+    el("text", { class: "tick", x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, svg, v.toFixed(yt.decimals));
+  }
+  el("line", { class: "axis", x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b }, svg);
+  for (let i = i0; i <= i1; i++) {
+    let label = null;
+    if (o.xTick) label = o.xTick(i);
+    else {
+      const d = o.dates[i], yearly = (i1 - i0) > 400;
+      if (d.endsWith("-01") && (!yearly || d.slice(5, 7) === "01")) label = yearly ? d.slice(0, 4) : MONTHS[+d.slice(5, 7) - 1];
+    }
+    if (label === null) continue;
+    el("line", { class: "axis", x1: x(i), x2: x(i), y1: H - m.b, y2: H - m.b + 5 }, svg);
+    el("text", { class: "tick", x: x(i), y: H - m.b + 19, "text-anchor": "middle" }, svg, label);
+  }
+  el("text", { class: "axis-label", transform: `translate(14 ${(m.t + H - m.b) / 2}) rotate(-90)`, "text-anchor": "middle" }, svg, o.yLabel || "");
+
+  for (const s of vis) {
+    if (s.area) {
+      let a = `M${x(i0)},${H - m.b}`;
+      for (let i = i0; i <= i1; i++) a += `L${x(i).toFixed(1)},${y(s.values[i]).toFixed(1)}`;
+      el("path", { d: a + `L${x(i1)},${H - m.b}Z`, style: `fill:${s.color};opacity:0.10` }, svg);
+    }
+    let d = "";
+    for (let i = i0; i <= i1; i++) d += (i === i0 ? "M" : "L") + x(i).toFixed(1) + "," + y(s.values[i]).toFixed(1);
+    el("path", { d, fill: "none", style: `stroke:${s.color}`, "stroke-width": s.width || 1.6, "stroke-linejoin": "round",
+                 "stroke-dasharray": s.dash || "none" }, svg);
+  }
+  if (o.marks) for (const mk of o.marks) {
+    el("circle", { cx: x(mk.i), cy: y(mk.v), r: 4, style: `fill:${mk.color};stroke:var(--surface)`, "stroke-width": 2 }, svg);
+    el("text", { class: "tick", x: x(mk.i), y: y(mk.v) - 10, "text-anchor": "middle", style: "fill:var(--text);font-weight:600" }, svg, mk.label);
+  }
+
+  const tip = makeTip(host);
+  const cross = el("line", { class: "axis", y1: m.t, y2: H - m.b, visibility: "hidden" }, svg);
+  const dots = vis.map(s => el("circle", { r: 4.5, style: `fill:${s.color};stroke:var(--surface)`, "stroke-width": 2, visibility: "hidden" }, svg));
+  const hit = el("rect", { class: "hit", x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b }, svg);
+  hit.addEventListener("mousemove", evt => {
+    const [px, py] = mousePos(svg, evt, W, H);
+    const i = Math.min(i1, Math.max(i0, Math.round(i0 + (px - m.l) / (W - m.l - m.r) * (i1 - i0))));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    vis.forEach((s, k) => { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(s.values[i])); dots[k].setAttribute("visibility", "visible"); });
+    let html = `<div class="t-title">${o.xTitle ? o.xTitle(i) : prettyDate(o.dates[i])}</div>`;
+    for (const s of vis) html += `<div class="t-row"><span class="sw" style="background:${s.color}"></span>${s.name}<b>${fmt(s.values[i], o.decimals ?? 1)} ${o.unit || ""}</b></div>`;
+    if (o.tipExtra) html += o.tipExtra(i);
+    tip.show(html, x(i), py);
+  });
+  hit.addEventListener("mouseleave", () => { tip.hide(); cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); });
+}
+
+// ===========================================================================
+// Chart: horizontal dot plot. rows [{label, color, points: [{v, name, color?}], noMean}]
+// ===========================================================================
+function dotPlot(host, o) {
+  host.innerHTML = "";
+  const W = Math.max(host.clientWidth, 320), rowH = o.rowH || 46;
+  const m = { l: o.labelWidth || 120, r: 18, t: 8, b: 40 };
+  const H = m.t + m.b + rowH * o.rows.length;
+  const all = o.rows.flatMap(r => r.points.map(p => p.v)).concat(o.include || []);
+  const span = Math.max(...all) - Math.min(...all) || 1;
+  const xt = niceTicks(Math.min(...all) - span * 0.08, Math.max(...all) + span * 0.08, 5);
+  const x = v => m.l + (v - xt[0]) / (xt[xt.length - 1] - xt[0]) * (W - m.l - m.r);
+  const svg = el("svg", { class: "chart", width: W, height: H, viewBox: `0 0 ${W} ${H}` }, host);
+  for (const v of xt) {
+    el("line", { class: "grid", x1: x(v), x2: x(v), y1: m.t, y2: H - m.b }, svg);
+    el("text", { class: "tick", x: x(v), y: H - m.b + 18, "text-anchor": "middle" }, svg, (o.signedTicks && v > 0 ? "+" : "") + v.toFixed(xt.decimals));
+  }
+  if (o.zeroLine) el("line", { x1: x(0), x2: x(0), y1: m.t, y2: H - m.b, style: "stroke:var(--text2)" }, svg);
+  el("text", { class: "axis-label", x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle" }, svg, o.xLabel || "");
+  const tip = makeTip(host);
+  o.rows.forEach((row, k) => {
+    const cy = m.t + rowH * k + rowH / 2;
+    el("text", { class: "tick", x: m.l - 12, y: cy + 4, "text-anchor": "end", style: "fill:var(--text);font-size:13px" }, svg, row.label);
+    el("line", { class: "grid", x1: m.l, x2: W - m.r, y1: cy, y2: cy }, svg);
+    const mv = mean(row.points.map(p => p.v));
+    if (row.points.length > 1 && !row.noMean)
+      el("line", { x1: x(mv), x2: x(mv), y1: cy - 14, y2: cy + 14, style: `stroke:${row.color}`, "stroke-width": 3, "stroke-linecap": "round" }, svg);
+    for (const p of row.points) {
+      const color = p.color || row.color;
+      const c = el("circle", { cx: x(p.v), cy, r: 6.5, style: `fill:${color};stroke:var(--surface);opacity:0.88`, "stroke-width": 2 }, svg);
+      const h = el("circle", { cx: x(p.v), cy, r: 12, class: "hit" }, svg);
+      h.addEventListener("mouseenter", () => { c.setAttribute("r", 8.5);
+        tip.show(`<div class="t-title">${row.label}</div><div class="t-row">${p.name}<b>${o.signedTicks ? signed(p.v, 2) : fmt(p.v)} ${o.unit || ""}</b></div>` +
+                 (row.points.length > 1 && !row.noMean ? `<div class="t-row">mean of ${row.points.length}<b>${fmt(mv)} ${o.unit || ""}</b></div>` : ""), x(p.v), cy); });
+      h.addEventListener("mouseleave", () => { c.setAttribute("r", 6.5); tip.hide(); });
+    }
+  });
+}
+
+// ===========================================================================
+// Chart: horizontal bars around zero. items [{label, value, color, tip}]
+// ===========================================================================
+function hBars(host, o) {
+  host.innerHTML = "";
+  const W = Math.max(host.clientWidth, 320), rowH = o.rowH || 44;
+  const m = { l: o.labelWidth || 150, r: 70, t: o.bandLabel ? 26 : 10, b: 40 };
+  const H = m.t + m.b + rowH * o.items.length;
+  const ext = Math.max(...o.items.map(it => Math.abs(it.value)), o.band || 0) * 1.25;
+  const lo = (Math.min(0, ...o.items.map(it => it.value)) < 0 || o.band) ? -ext : 0;
+  const xt = niceTicks(lo, ext, 4);
+  const x = v => m.l + (v - xt[0]) / (xt[xt.length - 1] - xt[0]) * (W - m.l - m.r);
+  const svg = el("svg", { class: "chart", width: W, height: H, viewBox: `0 0 ${W} ${H}` }, host);
+  if (o.band) el("rect", { class: "band", x: x(-o.band), width: x(o.band) - x(-o.band), y: m.t, height: H - m.t - m.b }, svg);
+  if (o.bandLabel) el("text", { class: "tick", x: x(0), y: m.t - 8, "text-anchor": "middle" }, svg, o.bandLabel);
+  for (const v of xt) {
+    el("line", { class: "grid", x1: x(v), x2: x(v), y1: m.t, y2: H - m.b }, svg);
+    el("text", { class: "tick", x: x(v), y: H - m.b + 18, "text-anchor": "middle" }, svg, (v > 0 ? "+" : "") + v.toFixed(xt.decimals));
+  }
+  el("text", { class: "axis-label", x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle" }, svg, o.xLabel || "");
+  const tip = makeTip(host);
+  o.items.forEach((it, k) => {
+    const cy = m.t + rowH * k + rowH / 2, bh = Math.min(24, rowH * 0.55);
+    el("text", { class: "tick", x: m.l - 12, y: cy + 4, "text-anchor": "end", style: "fill:var(--text);font-size:13px" }, svg, it.label);
+    const x0 = x(Math.min(0, it.value)), w = Math.max(1, Math.abs(x(it.value) - x(0)));
+    const bar = el("rect", { x: x0, y: cy - bh / 2, width: w, height: bh, rx: 3, style: `fill:${it.color}` }, svg);
+    const tx = it.value >= 0 ? x(it.value) + 6 : x(it.value) - 6;
+    el("text", { class: "tick", x: tx, y: cy + 4, "text-anchor": it.value >= 0 ? "start" : "end", style: "fill:var(--text)" }, svg, signed(it.value, o.decimals ?? 3));
+    const h = el("rect", { class: "hit", x: m.l, y: cy - rowH / 2, width: W - m.l - m.r, height: rowH }, svg);
+    h.addEventListener("mousemove", evt => { bar.style.opacity = 0.8; tip.show(it.tip, mousePos(svg, evt, W, H)[0], cy); });
+    h.addEventListener("mouseleave", () => { bar.style.opacity = 1; tip.hide(); });
+  });
+  el("line", { class: "axis", x1: x(0), x2: x(0), y1: m.t, y2: H - m.b, style: "stroke:var(--text2)" }, svg);
+}
+
+// ===========================================================================
+// Chart: parity (actual vs predicted) scatter with nearest-point hover
+// ===========================================================================
+function parity(host, o) {
+  host.innerHTML = "";
+  const W = Math.min(Math.max(host.clientWidth, 280), 520), H = W;
+  const m = { l: 50, r: 12, t: 10, b: 42 };
+  const t = niceTicks(o.lo, o.hi, 6);
+  const sx = v => m.l + (v - t[0]) / (t[t.length - 1] - t[0]) * (W - m.l - m.r);
+  const sy = v => H - m.b - (v - t[0]) / (t[t.length - 1] - t[0]) * (H - m.t - m.b);
+  const svg = el("svg", { class: "chart", width: W, height: H, viewBox: `0 0 ${W} ${H}` }, host);
+  for (const v of t) {
+    el("line", { class: "grid", x1: sx(v), x2: sx(v), y1: m.t, y2: H - m.b }, svg);
+    el("line", { class: "grid", x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v) }, svg);
+    el("text", { class: "tick", x: sx(v), y: H - m.b + 18, "text-anchor": "middle" }, svg, v);
+    el("text", { class: "tick", x: m.l - 8, y: sy(v) + 4, "text-anchor": "end" }, svg, v);
+  }
+  el("line", { x1: sx(t[0]), y1: sy(t[0]), x2: sx(t[t.length - 1]), y2: sy(t[t.length - 1]), style: "stroke:var(--text2)", "stroke-dasharray": "5 4" }, svg);
+  el("text", { class: "axis-label", x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, svg, "Actual max temperature (°C)");
+  el("text", { class: "axis-label", transform: `translate(13 ${(m.t + H - m.b) / 2}) rotate(-90)`, "text-anchor": "middle" }, svg, "Predicted (°C)");
+  for (let i = 0; i < o.actual.length; i++)
+    el("circle", { cx: sx(o.actual[i]), cy: sy(o.pred[i]), r: 3.4, style: `fill:${o.color};opacity:0.55` }, svg);
+  const ring = el("circle", { r: 7, fill: "none", style: "stroke:var(--text)", "stroke-width": 2, visibility: "hidden" }, svg);
+  const tip = makeTip(host);
+  const hit = el("rect", { class: "hit", x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b }, svg);
+  hit.addEventListener("mousemove", evt => {
+    const [px, py] = mousePos(svg, evt, W, H);
+    let best = -1, bd = 14 * 14;
+    for (let i = 0; i < o.actual.length; i++) {
+      const d = (sx(o.actual[i]) - px) ** 2 + (sy(o.pred[i]) - py) ** 2;
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) { tip.hide(); ring.setAttribute("visibility", "hidden"); return; }
+    ring.setAttribute("cx", sx(o.actual[best])); ring.setAttribute("cy", sy(o.pred[best])); ring.setAttribute("visibility", "visible");
+    tip.show(`<div class="t-title">${prettyDate(o.dates[best])}</div>
+      <div class="t-row">Actual<b>${fmt(o.actual[best], 1)} °C</b></div>
+      <div class="t-row">Predicted<b>${fmt(o.pred[best], 1)} °C</b></div>
+      <div class="t-row">Error<b>${signed(o.pred[best] - o.actual[best], 1)} °C</b></div>`, sx(o.actual[best]), sy(o.pred[best]));
+  });
+  hit.addEventListener("mouseleave", () => { tip.hide(); ring.setAttribute("visibility", "hidden"); });
+}
+
+// ===========================================================================
+// Shared controls: series toggle chips, date-range buttons, segmented buttons
+// ===========================================================================
+function makeChips(host, series, onChange) {
+  host.innerHTML = "";
+  for (const s of series) {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.setAttribute("aria-pressed", s.visible !== false);
+    b.innerHTML = `<span class="sw" style="background:${s.color}"></span>${s.name}`;
+    if (s.locked) b.disabled = true;
+    b.onclick = () => { s.visible = s.visible === false; b.setAttribute("aria-pressed", s.visible); onChange(); };
+    host.appendChild(b);
+  }
+}
+
+function makeRanges(host, dates, state, onChange) {
+  const year = dates[0].slice(0, 4);
+  const idx = d => Math.max(0, dates.indexOf(`${year}-${d}`));
+  const ranges = [["Full year", null], ["Jan–Mar", [idx("01-01"), idx("03-31")]], ["Apr–Jun", [idx("04-01"), idx("06-30")]],
+                  ["Jul–Sep", [idx("07-01"), idx("09-30")]], ["Oct–Dec", [idx("10-01"), dates.length - 1]]];
+  host.innerHTML = "";
+  ranges.forEach(([label, r], k) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (k === 0) b.className = "active";
+    b.onclick = () => { host.querySelectorAll("button").forEach(x => x.className = ""); b.className = "active"; state.range = r; onChange(); };
+    host.appendChild(b);
+  });
+}
+
+function makeSeg(host, options, active, onPick) {
+  host.innerHTML = "";
+  for (const [value, label, disabled] of options) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (value === active) b.className = "active";
+    if (disabled) b.disabled = true;
+    b.onclick = () => onPick(value);
+    host.appendChild(b);
+  }
+}
+
+// ===========================================================================
+// The 1D-CNN in JavaScript: the same forward pass as CNN1D in 02_model_and_utils.py
+// input  : rows = 7 days x 5 raw features   ->   output: predicted temperature CHANGE (°C)
+// ===========================================================================
+function conv1dRelu(x, w, b) {            // x [Cin][L], w [Cout][Cin][K], padding = (K-1)/2
+  const Cin = x.length, L = x[0].length, K = w[0][0].length, pad = (K - 1) / 2;
+  return w.map((wo, o) => {
+    const out = new Array(L);
+    for (let t = 0; t < L; t++) {
+      let s = b[o];
+      for (let i = 0; i < Cin; i++) for (let k = 0; k < K; k++) {
+        const tt = t + k - pad;
+        if (tt >= 0 && tt < L) s += wo[i][k] * x[i][tt];
+      }
+      out[t] = Math.max(0, s);             // ReLU
+    }
+    return out;
+  });
+}
+const maxPool2 = x => x.map(ch => Array.from({ length: Math.floor(ch.length / 2) }, (_, j) => Math.max(ch[2 * j], ch[2 * j + 1])));
+const dense = (v, w, b) => w.map((row, o) => row.reduce((s, wi, i) => s + wi * v[i], b[o]));
+
+function cnnChange(model, rows) {
+  // scale with the TRAINING city's mean/std, then transpose to (features, days) like x.permute(0, 2, 1)
+  let h = model.features.map((_, f) => rows.map(r => (r[f] - model.x_mean[f]) / model.x_std[f]));
+  for (const c of model.convs) h = conv1dRelu(h, c.w, c.b);
+  h = maxPool2(h);
+  let v = h.flat();                                         // Flatten (channel-major, like PyTorch)
+  v = dense(v, model.fc[0].w, model.fc[0].b).map(z => Math.max(0, z));
+  return dense(v, model.fc[1].w, model.fc[1].b)[0];
+}
+
+// Check that the JavaScript model reproduces PyTorch exactly (stored test input + PyTorch output)
+const SELFTEST = Object.entries(DATA.models).map(([key, m]) => {
+  const js = cnnChange(m, m.selftest.x_raw);
+  return { key, js, torch: m.selftest.change, diff: Math.abs(js - m.selftest.change) };
+});
+const SELFTEST_MAX = Math.max(...SELFTEST.map(r => r.diff));
+const SELFTEST_OK = SELFTEST_MAX < 1e-3;
+
+// ===========================================================================
+// Weather codes (WMO) and icons
+// ===========================================================================
+function wmo(code) {
+  const map = {
+    0: ["Clear sky", "clear"], 1: ["Mainly clear", "clear"], 2: ["Partly cloudy", "partly"], 3: ["Overcast", "cloud"],
+    45: ["Fog", "fog"], 48: ["Freezing fog", "fog"], 51: ["Light drizzle", "drizzle"], 53: ["Drizzle", "drizzle"], 55: ["Dense drizzle", "drizzle"],
+    56: ["Freezing drizzle", "drizzle"], 57: ["Freezing drizzle", "drizzle"], 61: ["Light rain", "rain"], 63: ["Rain", "rain"], 65: ["Heavy rain", "rain"],
+    66: ["Freezing rain", "rain"], 67: ["Freezing rain", "rain"], 71: ["Light snow", "snow"], 73: ["Snow", "snow"], 75: ["Heavy snow", "snow"],
+    77: ["Snow grains", "snow"], 80: ["Light showers", "rain"], 81: ["Showers", "rain"], 82: ["Violent showers", "rain"],
+    85: ["Snow showers", "snow"], 86: ["Snow showers", "snow"], 95: ["Thunderstorm", "storm"], 96: ["Thunderstorm, hail", "storm"], 99: ["Thunderstorm, hail", "storm"],
+  };
+  return map[code] || ["—", "cloud"];
+}
+
+function weatherIcon(code, isDay = true, size = 48) {
+  const kind = wmo(code)[1];
+  const sun = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--sun)"/>` +
+    Array.from({ length: 8 }, (_, k) => { const a = k * Math.PI / 4, r1 = r + 4, r2 = r + 8;
+      return `<line x1="${cx + r1 * Math.cos(a)}" y1="${cy + r1 * Math.sin(a)}" x2="${cx + r2 * Math.cos(a)}" y2="${cy + r2 * Math.sin(a)}" stroke="var(--sun)" stroke-width="3" stroke-linecap="round"/>`; }).join("");
+  const moon = (cx, cy, r) => `<path d="M${cx + r * 0.3} ${cy - r} a${r} ${r} 0 1 0 ${r * 0.75} ${r * 1.55} a${r * 0.8} ${r * 0.8} 0 1 1 ${-r * 0.75} ${-r * 1.55}z" fill="#f4d58d"/>`;
+  const cloud = (dx = 0, dy = 0, fill = "var(--cloud)") => `<path transform="translate(${dx} ${dy})" d="M18 50h30a11 11 0 0 0 1-22 15 15 0 0 0-29-3 12 12 0 0 0-2 25z" fill="${fill}"/>`;
+  let body = "";
+  if (kind === "clear") body = isDay ? sun(32, 32, 12) : moon(28, 30, 14);
+  else if (kind === "partly") body = (isDay ? sun(24, 22, 9) : moon(22, 20, 10)) + cloud(4, 6);
+  else if (kind === "cloud") body = cloud(-6, -4, "var(--cloud-dark)") + cloud(4, 4);
+  else if (kind === "fog") body = cloud(0, -6) + [48, 54, 60].map((yy, k) => `<line x1="${12 + k * 3}" y1="${yy}" x2="${52 - k * 3}" y2="${yy}" stroke="var(--cloud-dark)" stroke-width="3" stroke-linecap="round"/>`).join("");
+  else if (kind === "drizzle") body = cloud(0, -6) + [22, 32, 42].map(xx => `<circle cx="${xx}" cy="54" r="2.2" fill="var(--rain)"/>`).join("");
+  else if (kind === "rain") body = cloud(0, -6) + [22, 32, 42].map(xx => `<line x1="${xx}" y1="50" x2="${xx - 4}" y2="60" stroke="var(--rain)" stroke-width="3" stroke-linecap="round"/>`).join("");
+  else if (kind === "storm") body = cloud(0, -6, "var(--cloud-dark)") + `<path d="M34 44l-8 11h7l-4 9 11-13h-7l4-7z" fill="var(--sun)"/>`;
+  else if (kind === "snow") body = cloud(0, -6) + [22, 32, 42].map(xx => `<text x="${xx}" y="60" font-size="12" text-anchor="middle" fill="var(--rain)">✻</text>`).join("");
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">${body}</svg>`;
+}
+
+const compass = deg => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8];
+const windArrow = deg => `<svg width="16" height="16" viewBox="0 0 24 24" style="transform:rotate(${deg + 180}deg)" aria-hidden="true"><path d="M12 3l5 9h-3.5v9h-3v-9H7z" fill="currentColor"/></svg>`;
+
+// ===========================================================================
+// Tab: LIVE FORECAST
+// ===========================================================================
+const PRESETS = ["patiala", "delhi", "mumbai"];
+const LIVE = { place: null, mode: "in-domain", data: null, loaded: false, busy: false };
+const API_DAILY = { temperature_max: "temperature_2m_max", humidity: "relative_humidity_2m_mean", wind_speed: "wind_speed_10m_max",
+                    pressure: "surface_pressure_mean", precipitation: "precipitation_sum" };
+const FEATURE_LABEL = { temperature_max: ["Max temp", "°C"], humidity: ["Humidity", "%"], wind_speed: ["Wind max", "km/h"],
+                        pressure: ["Pressure", "hPa"], precipitation: ["Rain", "mm"] };
+
+function presetPlace(key) { const c = DATA.city_info[key]; return { key, name: c.name, region: c.region, lat: c.lat, lon: c.lon }; }
+
+function liveInit() {
+  if (LIVE.place) return;
+  LIVE.place = presetPlace("patiala");
+  drawCityButtons();
+  $("lv-refresh").onclick = () => loadLive();
+  setupSearch();
+  setInterval(() => { if (current === "live" && !document.hidden) loadLive(true); }, 10 * 60 * 1000);
+}
+
+function drawCityButtons() {
+  makeSeg($("lv-cities"), PRESETS.map(k => [k, DATA.city_info[k].name]), LIVE.place.key, key => {
+    LIVE.place = presetPlace(key); LIVE.mode = "in-domain"; $("lv-search").value = ""; drawCityButtons(); loadLive();
+  });
+}
+
+function setupSearch() {
+  const input = $("lv-search"), box = $("lv-results");
+  let timer = null, results = [], focus = -1;
+  const close = () => { box.style.display = "none"; focus = -1; };
+  const pick = r => {
+    LIVE.place = { key: null, name: r.name, region: [r.admin1, r.country].filter(Boolean).join(", "), lat: r.latitude, lon: r.longitude };
+    LIVE.mode = "zero-shot"; input.value = r.name; close(); drawCityButtons(); loadLive();
+  };
+  const render = () => {
+    if (!results.length) { box.innerHTML = `<button disabled><small>No place found</small></button>`; box.style.display = "block"; return; }
+    box.innerHTML = "";
+    results.forEach((r, k) => {
+      const b = document.createElement("button");
+      if (k === focus) b.className = "focus";
+      b.innerHTML = `${escapeHtml(r.name)} <small>${escapeHtml([r.admin1, r.country].filter(Boolean).join(", "))}</small>`;
+      b.onmousedown = e => { e.preventDefault(); pick(r); };
+      box.appendChild(b);
+    });
+    box.style.display = "block";
+  };
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 2) { close(); return; }
+    timer = setTimeout(async () => {
+      try {
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json&countryCode=IN`;
+        const js = await (await fetch(url)).json();
+        results = js.results || []; focus = -1; render();
+      } catch { results = []; box.innerHTML = `<button disabled><small>Search needs an internet connection</small></button>`; box.style.display = "block"; }
+    }, 300);
+  });
+  input.addEventListener("keydown", e => {
+    if (box.style.display !== "block" || !results.length) return;
+    if (e.key === "ArrowDown") { focus = Math.min(results.length - 1, focus + 1); render(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { focus = Math.max(0, focus - 1); render(); e.preventDefault(); }
+    else if (e.key === "Enter") { pick(results[Math.max(0, focus)]); e.preventDefault(); }
+    else if (e.key === "Escape") close();
+  });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+}
+
+async function loadLive(silent = false) {
+  if (LIVE.busy) return;
+  LIVE.busy = true;
+  const p = LIVE.place;
+  if (!silent) $("lv-body").classList.add("skeleton");
+  $("lv-updated").textContent = "Loading…";
+  const url = "https://api.open-meteo.com/v1/forecast?" + new URLSearchParams({
+    latitude: p.lat, longitude: p.lon, timezone: "auto", past_days: 7, forecast_days: 7,
+    current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m",
+    hourly: "temperature_2m,precipitation_probability,weather_code,is_day",
+    daily: "temperature_2m_max,temperature_2m_min,relative_humidity_2m_mean,wind_speed_10m_max,surface_pressure_mean,precipitation_sum,weather_code,precipitation_probability_max,sunrise,sunset",
+  });
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`Open-Meteo answered HTTP ${r.status}`);
+    LIVE.data = await r.json();
+    $("lv-error").hidden = true;
+    $("lv-body").hidden = false;
+    renderLive();
+  } catch (err) {
+    $("lv-error").hidden = false;
+    $("lv-error").innerHTML = `<h3>Live data is not available</h3><p class="sub" style="margin:4px 0 0">Could not reach the Open-Meteo weather service
+      (${escapeHtml(err.message)}). Check the internet connection and press <b>↻ Refresh</b>.
+      All evaluation tabs (Overview, Statistical Analysis, Ablation, Cross-Dataset, Model &amp; Data) work offline.</p>`;
+    if (!LIVE.data) $("lv-body").hidden = true;
+    $("lv-updated").textContent = "";
+  } finally {
+    $("lv-body").classList.remove("skeleton");
+    LIVE.busy = false;
+  }
+}
+
+function typicalError(placeKey, mode) {
+  // Test RMSE (2025, mean of 5 seeds) of the chosen model on this city, from scripts 03 and 05
+  if (placeKey === null) return null;
+  if (placeKey === "patiala") return S.summary["1D-CNN"].RMSE;
+  return X.targets[placeKey].metrics[mode === "in-domain" ? "In-domain" : "Zero-shot"].RMSE;
+}
+
+function renderLive() {
+  const d = LIVE.data, p = LIVE.place, cur = d.current, dl = d.daily, hr = d.hourly;
+  const today = cur.time.slice(0, 10), ti = dl.time.indexOf(today);
+  const hhmm = cur.time.slice(11, 16);
+  $("lv-updated").textContent = `Updated ${hhmm} ${d.timezone_abbreviation || ""}`;
+
+  // ---------- hero: current conditions ----------
+  const [desc] = wmo(cur.weather_code);
+  const dateText = new Date(today + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  $("lv-hero").className = "card hero" + (cur.is_day ? "" : " night");
+  $("lv-hero").innerHTML = `
+    <div class="h-place">${escapeHtml(p.name)}</div>
+    <div class="h-meta">${escapeHtml(p.region)} · ${dateText}, ${hhmm} · ${fmt(p.lat, 2)}°N ${fmt(p.lon, 2)}°E · ${Math.round(d.elevation)} m</div>
+    <div class="h-main">
+      ${weatherIcon(cur.weather_code, cur.is_day, 84)}
+      <div class="h-temp">${Math.round(cur.temperature_2m)}<sup>°C</sup></div>
+      <div><div class="h-desc">${desc}</div>
+        <div class="h-meta">Feels like ${fmt(cur.apparent_temperature, 1)}°C<br>Today: max ${fmt(dl.temperature_2m_max[ti], 1)}° · min ${fmt(dl.temperature_2m_min[ti], 1)}°</div></div>
+    </div>
+    <div class="stats4">
+      <div class="stat"><div class="k">Humidity</div><div class="v">${cur.relative_humidity_2m}%</div></div>
+      <div class="stat"><div class="k">Wind</div><div class="v">${windArrow(cur.wind_direction_10m)}${fmt(cur.wind_speed_10m, 0)} km/h ${compass(cur.wind_direction_10m)}</div></div>
+      <div class="stat"><div class="k">Surface pressure</div><div class="v">${fmt(cur.surface_pressure, 0)} hPa</div></div>
+      <div class="stat"><div class="k">Rain today</div><div class="v">${fmt(dl.precipitation_sum[ti], 1)} mm</div></div>
+      <div class="stat"><div class="k">Sunrise</div><div class="v">${dl.sunrise[ti].slice(11)}</div></div>
+      <div class="stat"><div class="k">Sunset</div><div class="v">${dl.sunset[ti].slice(11)}</div></div>
+    </div>`;
+
+  // ---------- 1D-CNN forecast ----------
+  const modelKey = (p.key && LIVE.mode === "in-domain") ? p.key : "patiala";
+  const model = DATA.models[modelKey];
+  const rows = (a, b) => { const out = []; for (let i = a; i <= b; i++) out.push(model.features.map(f => dl[API_DAILY[f]][i])); return out; };
+  const winToday = rows(ti - 7, ti - 1), winTomorrow = rows(ti - 6, ti);
+  const complete = winToday.concat(winTomorrow).every(r => r.every(v => v !== null && v !== undefined));
+  const dayLabel = i => new Date(dl.time[i] + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const err = typicalError(p.key, modelKey === p.key ? "in-domain" : "zero-shot");
+  // Delhi and Mumbai have two models to compare (own model vs Patiala model); Patiala and searched places have one.
+  const canToggle = p.key && p.key !== "patiala";
+  let cnnHtml = `<div class="card-head"><div><h3>1D-CNN forecast</h3>
+      <p class="sub" style="margin:0">Our trained network, running in this browser on the latest data.</p></div>
+      <div class="seg" id="lv-mode"></div></div>`;
+  if (!complete || ti < 7) {
+    cnnHtml += `<p class="sub" style="margin-top:12px">The last 7 days are incomplete for this place, so the CNN cannot run.</p>`;
+  } else {
+    const chToday = cnnChange(model, winToday), chTom = cnnChange(model, winTomorrow);
+    const predToday = dl.temperature_2m_max[ti - 1] + chToday, predTom = dl.temperature_2m_max[ti] + chTom;
+    LIVE.cnnTomorrow = predTom;
+    const row = (when, basis, pred, change, nwp) => `
+      <div class="cnn-row">
+        <div><div class="cnn-when">${when}</div>
+          <div class="cnn-cmp">Open-Meteo forecast <b>${fmt(nwp, 1)} °C</b> · difference ${signed(pred - nwp, 1)} °C</div></div>
+        <div class="cnn-val">${fmt(pred, 1)}<small> °C${err ? ` ± ${fmt(err, 1)}` : ""}</small></div>
+        <div class="cnn-basis">${basis} · predicted change ${signed(change, 2)} °C from the day before</div>
+      </div>`;
+    cnnHtml += row(`Today's maximum · ${dayLabel(ti)}`, `Input: 7 complete days, ${dayLabel(ti - 7)} – ${dayLabel(ti - 1)}`, predToday, chToday, dl.temperature_2m_max[ti]);
+    cnnHtml += row(`Tomorrow's maximum · ${dayLabel(ti + 1)}`, `Input: ${dayLabel(ti - 6)} – ${dayLabel(ti)} (today completed with the Open-Meteo forecast)`, predTom, chTom, dl.temperature_2m_max[ti + 1]);
+    const modelText = modelKey === p.key ? `trained on ${DATA.city_info[modelKey].name} 2021–2024 (in-domain)` :
+      `trained on Patiala only and used here without retraining (zero-shot)${p.key ? "" : "; this place was never evaluated"}`;
+    cnnHtml += `<div class="foot">Model: ${modelText}. ${err ? `± ${fmt(err, 2)} °C = its test RMSE in 2025 (mean of 5 seeds).` : `For reference, the Patiala test RMSE is ${fmt(S.summary["1D-CNN"].RMSE, 2)} °C.`}
+      Live inputs come from Open-Meteo's forecast model, not the ERA5 reanalysis used for training, so small differences are expected.<br>
+      ${SELFTEST_OK ? badge("yes", "✓ Verified") : badge("warn", "! Check")} The JavaScript model reproduces PyTorch to within ${SELFTEST_MAX.toExponential(1)} °C.</div>`;
+  }
+  $("lv-cnn").innerHTML = cnnHtml;
+  if (canToggle) makeSeg($("lv-mode"), [["in-domain", `${DATA.city_info[p.key].name} model`], ["zero-shot", "Patiala model (zero-shot)"]],
+                         LIVE.mode, mode => { LIVE.mode = mode; renderLive(); });
+
+  // ---------- next 24 hours ----------
+  const h0 = Math.max(0, hr.time.indexOf(cur.time.slice(0, 13) + ":00"));
+  const hs = hr.time.slice(h0, h0 + 25);
+  const temps = hr.temperature_2m.slice(h0, h0 + 25), probs = hr.precipitation_probability.slice(h0, h0 + 25);
+  lineChart($("lv-hourly"), {
+    labels: hs, height: 230, unit: "°C", yLabel: "Temperature (°C)", yTicks: 4,
+    series: [{ name: "Temperature", color: "var(--accent)", values: temps, width: 2.2, area: true }],
+    xTick: i => (i % 3 === 0 ? (i === 0 ? "Now" : hs[i].slice(11, 16)) : null),
+    xTitle: i => `${i === 0 ? "Now" : hs[i].slice(11, 16)} · ${wmo(hr.weather_code[h0 + i])[0]}`,
+    tipExtra: i => `<div class="t-row"><span class="sw" style="background:var(--rain)"></span>Chance of rain<b>${probs[i] ?? "–"}%</b></div>`,
+  });
+
+  // ---------- 7-day outlook ----------
+  const days = [];
+  for (let i = ti; i < Math.min(ti + 7, dl.time.length); i++) days.push(i);
+  const wkMin = Math.min(...days.map(i => dl.temperature_2m_min[i])), wkMax = Math.max(...days.map(i => dl.temperature_2m_max[i]));
+  $("lv-days").innerHTML = days.map((i, k) => {
+    const name = k === 0 ? "Today" : k === 1 ? "Tomorrow" : new Date(dl.time[i] + "T12:00").toLocaleDateString("en-GB", { weekday: "short" });
+    const left = (dl.temperature_2m_min[i] - wkMin) / (wkMax - wkMin || 1) * 100, width = (dl.temperature_2m_max[i] - dl.temperature_2m_min[i]) / (wkMax - wkMin || 1) * 100;
+    return `<div class="day${k === 0 ? " today" : ""}" title="${wmo(dl.weather_code[i])[0]}">
+      <div class="dn">${name}</div><div class="dd">${dayLabel(i)}</div>
+      ${weatherIcon(dl.weather_code[i], true, 44)}
+      <div class="tt"><b>${Math.round(dl.temperature_2m_max[i])}°</b> / ${Math.round(dl.temperature_2m_min[i])}°</div>
+      <div class="range"><span style="left:${left}%;width:${Math.max(width, 4)}%"></span></div>
+      <div class="rp">${dl.precipitation_probability_max[i] ?? 0}% rain</div>
+      ${k === 1 && complete ? `<div class="cnn-tag">1D-CNN: ${fmt(LIVE.cnnTomorrow, 1)}°</div>` : ""}
+    </div>`;
+  }).join("");
+
+  // ---------- what the CNN sees ----------
+  $("lv-inputs-sub").innerHTML = `The ${model.window} × ${model.features.length} input window for today's forecast (the 7 most recent complete days).
+    Before entering the network, every column is standardised with the ${DATA.city_info[modelKey].name} training mean and standard deviation.`;
+  if (complete && ti >= 7) {
+    $("lv-inputs").innerHTML = table(
+      [{ label: "Day" }].concat(model.features.map(f => ({ label: `${FEATURE_LABEL[f][0]} (${FEATURE_LABEL[f][1]})`, num: 1 }))),
+      winToday.map((r, k) => [`${new Date(dl.time[ti - 7 + k] + "T12:00").toLocaleDateString("en-GB", { weekday: "short" })} ${dayLabel(ti - 7 + k)}`]
+        .concat(r.map((v, f) => fmt(v, model.features[f] === "humidity" ? 0 : 1)))));
+  } else $("lv-inputs").innerHTML = "";
+}
+
+// ===========================================================================
+// Tab: OVERVIEW
+// ===========================================================================
+const S = DATA.stats, A = DATA.ablation, X = DATA.cross;
+const MODEL_COLORS = { "1D-CNN": "var(--c-patiala)", "MLP": "var(--c-mlp)", "Ridge": "var(--c-ridge)", "Persistence": "var(--c-pers)" };
+const CITY_COLORS = { patiala: "var(--c-patiala)", mumbai: "var(--c-mumbai)", delhi: "var(--c-delhi)" };
+const SIG = p => p < 0.05;
+const T_ORDER = ["delhi", "mumbai"];
+const T_INFO = { delhi: ["New Delhi", "near: inland, same plain"], mumbai: ["Mumbai", "far: coastal, sea level"] };
+
+function renderOverview() {
+  const cnn = S.summary["1D-CNN"];
+  const pPers = S.ttest_daily.Persistence.p, pMlp = S.ttest_seeds.RMSE.p;
+  const d = X.targets.delhi, mu = X.targets.mumbai;
+  kpiTiles($("ov-kpis"), [
+    ["1D-CNN forecast error (MAE)", `${fmt(cnn.MAE, 2)} °C`, `± ${fmt(cnn.MAE_std, 3)} over 5 seeds · Patiala 2025`],
+    ["Variance explained (R²)", fmt(cnn.R2, 3), "1.0 would be a perfect forecast"],
+    ["Better than 'tomorrow = today'?", SIG(pPers) && S.ttest_daily.Persistence.t < 0 ? "Yes" : "No", `paired t-test, p = ${pFmt(pPers)}`],
+    ["Better than MLP baseline?", SIG(pMlp) && S.ttest_seeds.RMSE.t < 0 ? "Yes" : "No difference", `paired t-test over seeds, p = ${pFmt(pMlp)}`],
+    ["Zero-shot transfer gap", `${signed(d.gap_pct, 1)}% / ${signed(mu.gap_pct, 1)}%`, `Delhi (p = ${pFmt(d.ttest.p)}) / Mumbai (p = ${pFmt(mu.ttest.p)})`],
+  ]);
+
+  const best = Object.entries(S.summary).sort((a, b) => a[1].RMSE - b[1].RMSE)[0][0];
+  const sigAbl = A.variants.slice(1).filter(v => SIG(v.p_value_vs_full));
+  const maxDelta = Math.max(...A.variants.slice(1).map(v => Math.abs(v.delta_RMSE)));
+  const transfer = (name, t) => `${name}: zero-shot ${fmt(t.metrics["Zero-shot"].RMSE, 2)} °C vs in-domain ${fmt(t.metrics["In-domain"].RMSE, 2)} °C ` +
+    `(${signed(t.gap_pct, 1)}%, p = ${pFmt(t.ttest.p)}, ${SIG(t.ttest.p) ? "significant" : "not significant"})`;
+  const items = [
+    `The 1D-CNN forecasts next-day maximum temperature in Patiala with an average error of <b>${fmt(cnn.MAE, 2)} °C</b> (RMSE ${fmt(cnn.RMSE, 2)} °C, R² ${fmt(cnn.R2, 2)}).`,
+    SIG(pPers) ? `It is <b>significantly better than the Persistence forecast</b> "tomorrow = today" (p = ${pFmt(pPers)}), so it learned real patterns.`
+               : `It is <b>not significantly better than Persistence</b> (p = ${pFmt(pPers)}).`,
+    SIG(pMlp) ? `The difference with the MLP baseline is statistically significant (p = ${pFmt(pMlp)}).`
+              : `It is <b>not significantly better than the simpler MLP</b> (p = ${pFmt(pMlp)}) or Ridge regression (p = ${pFmt(S.ttest_daily.Ridge.p)}). The lowest RMSE belongs to <b>${best}</b>, because one-day-ahead temperature is close to linear.`,
+    sigAbl.length ? `Ablation: ${sigAbl.map(v => v.variant).join(", ")} changed the error significantly.`
+                  : `<b>Ablation:</b> none of the 3 removed components changed RMSE significantly (largest |Δ| = ${fmt(maxDelta)} °C). A shallow model, 3 features or a 3-day window work just as well.`,
+    `<b>Cross-dataset:</b> ${transfer("Delhi", d)}; ${transfer("Mumbai", mu)}. The model transfers to a city with a similar climate but loses accuracy in a different one.`,
+    `<b>Message:</b> the rigorous evaluation shows that the extra complexity of a CNN is not needed for this task. A single accuracy number would have hidden this.`,
+  ];
+  $("ov-findings").innerHTML = items.map(t => `<li>${t}</li>`).join("");
+
+  const steps = [["① Fetch data · 01", "Open-Meteo API, 3 cities × 1826 days"],
+                 ["② Windows + model · 02", `${DATA.settings.window} days × ${DATA.settings.features.length} features → 1D-CNN (${DATA.total_params.toLocaleString()} weights)`],
+                 ["③ Statistics · 03", "5 seeds, mean ± std, paired t-tests"], ["④ Ablation · 04", "remove one part at a time"],
+                 ["⑤ Cross-dataset · 05", "Patiala → Delhi, Mumbai (zero-shot)"], ["⑥ Dashboard · 06", "this page, incl. live forecast"]];
+  $("ov-pipeline").innerHTML = steps.map(([b, s]) => `<div class="step"><b>${b}</b><span>${s}</span></div>`).join("");
+}
+
+// ===========================================================================
+// Tab: STATISTICAL ANALYSIS
+// ===========================================================================
+const stState = { range: null, series: null };
+function renderStats() {
+  if (!stState.series) {
+    stState.series = [
+      { name: "Actual", color: "var(--c-actual)", values: S.actual, width: 2.2, locked: true },
+      { name: "1D-CNN", color: MODEL_COLORS["1D-CNN"], values: S.predictions["1D-CNN"] },
+      { name: "MLP", color: MODEL_COLORS.MLP, values: S.predictions.MLP, visible: false },
+      { name: "Ridge", color: MODEL_COLORS.Ridge, values: S.predictions.Ridge, visible: false },
+      { name: "Persistence", color: MODEL_COLORS.Persistence, values: S.predictions.Persistence, visible: false, dash: "4 3" },
+    ];
+    makeChips($("st-chips"), stState.series, drawStLine);
+    makeRanges($("st-range"), S.dates, stState, drawStLine);
+  }
+  drawStLine();
+
+  const names = Object.keys(S.summary);
+  const minR = Math.min(...names.map(n => S.summary[n].RMSE)), minM = Math.min(...names.map(n => S.summary[n].MAE)), maxR2 = Math.max(...names.map(n => S.summary[n].R2));
+  const b = (v, best, d = 3) => v === best ? `<span class="best">${fmt(v, d)}</span>` : fmt(v, d);
+  $("st-table").innerHTML = table(
+    [{ label: "Model" }, { label: "RMSE (°C)", num: 1 }, { label: "MAE (°C)", num: 1 }, { label: "R²", num: 1 }],
+    names.map(n => { const s = S.summary[n];
+      return [`<span class="sw" style="background:${MODEL_COLORS[n]}"></span>${n}`,
+              b(s.RMSE, minR) + (s.RMSE_std ? ` ± ${fmt(s.RMSE_std)}` : ""), b(s.MAE, minM) + (s.MAE_std ? ` ± ${fmt(s.MAE_std)}` : ""), b(s.R2, maxR2)]; }));
+
+  dotPlot($("st-dots"), {
+    unit: "°C", xLabel: "Test RMSE (°C)",
+    rows: names.map(n => ({ label: n, color: MODEL_COLORS[n],
+      points: (n === "1D-CNN" || n === "MLP") ? S.seed_results.filter(r => r.model === n).map(r => ({ v: r.RMSE, name: `seed ${r.seed}` }))
+                                              : [{ v: S.summary[n].RMSE, name: "deterministic" }] })),
+  });
+
+  const rows = [
+    ["1D-CNN vs MLP", "RMSE of 5 seeds", S.ttest_seeds.RMSE], ["1D-CNN vs MLP", "MAE of 5 seeds", S.ttest_seeds.MAE],
+    ["1D-CNN vs MLP", "365 daily |errors|", S.ttest_daily.MLP], ["1D-CNN vs Ridge", "365 daily |errors|", S.ttest_daily.Ridge],
+    ["1D-CNN vs Persistence", "365 daily |errors|", S.ttest_daily.Persistence],
+  ];
+  $("st-ttests").innerHTML = table(
+    [{ label: "Comparison" }, { label: "Data compared" }, { label: "t", num: 1 }, { label: "p-value", num: 1 }, { label: "Conclusion" }],
+    rows.map(([c, d, r]) => [c, d, signed(r.t, 3), pFmt(r.p), sig(SIG(r.p), `Significant: ${r.t < 0 ? "1D-CNN" : c.split(" vs ")[1]} better`, "Not significant")]));
+}
+function drawStLine() {
+  const cnn = S.predictions["1D-CNN"];
+  lineChart($("st-line"), { dates: S.dates, series: stState.series, range: stState.range, yLabel: "Max temperature (°C)", unit: "°C",
+    tipExtra: i => `<div class="t-row" style="color:var(--text2)">1D-CNN error<b>${signed(cnn[i] - S.actual[i], 1)} °C</b></div>` });
+}
+
+// ===========================================================================
+// Tab: ABLATION
+// ===========================================================================
+function renderAblation() {
+  const v = A.variants;
+  $("ab-table").innerHTML = table(
+    [{ label: "Variant" }, { label: "Features", num: 1 }, { label: "Window", num: 1 }, { label: "Conv layers", num: 1 },
+     { label: "RMSE (°C)", num: 1 }, { label: "MAE (°C)", num: 1 }, { label: "Δ RMSE", num: 1 }, { label: "p vs Full", num: 1 }, { label: "Effect" }],
+    v.map((r, k) => [r.variant, r.features.length, `${r.window} days`, r.conv_layers,
+      `${fmt(r.RMSE_mean)} ± ${fmt(r.RMSE_std)}`, `${fmt(r.MAE_mean)} ± ${fmt(r.MAE_std)}`,
+      k ? signed(r.delta_RMSE) : "–", k ? pFmt(r.p_value_vs_full) : "–",
+      k ? sig(SIG(r.p_value_vs_full), r.delta_RMSE > 0 ? "Component helps" : "Removing it helps", "No significant effect") : "reference"]));
+
+  hBars($("ab-delta"), {
+    band: A.seed_noise, bandLabel: `grey band = seed noise (± ${fmt(A.seed_noise)} °C)`, labelWidth: 190,
+    xLabel: "Δ RMSE vs Full model (°C)   ·   > 0 = worse without the component",
+    items: v.slice(1).map(r => ({ label: r.variant, value: r.delta_RMSE, color: r.delta_RMSE > 0 ? "var(--c-worse)" : "var(--c-patiala)",
+      tip: `<div class="t-title">${r.variant}</div><div class="t-row">Δ RMSE<b>${signed(r.delta_RMSE)} °C</b></div>
+            <div class="t-row">p vs Full<b>${pFmt(r.p_value_vs_full)}</b></div><div class="t-row">seed noise<b>± ${fmt(A.seed_noise)} °C</b></div>` })),
+  });
+  dotPlot($("ab-dots"), {
+    unit: "°C", xLabel: "Test RMSE (°C)", labelWidth: 190,
+    rows: v.map((r, k) => ({ label: r.variant, color: k ? "var(--c-mlp)" : "var(--c-patiala)",
+      points: r.rmse_per_seed.map((x, j) => ({ v: x, name: `seed ${DATA.settings.seeds[j]}` })) })),
+  });
+}
+
+// ===========================================================================
+// Tab: CROSS-DATASET
+// ===========================================================================
+const crState = { city: "delhi", range: null, series: null, seriesCity: null };
+const FEAT_PRETTY = { temperature_max: "Temperature", humidity: "Humidity", wind_speed: "Wind speed", pressure: "Pressure", precipitation: "Precipitation" };
+
+function renderCross() {
+  // summary across both target cities
+  $("cr-summary").innerHTML = table(
+    [{ label: "Target city" }, { label: "Transfer" }, { label: "Zero-shot RMSE", num: 1 }, { label: "In-domain RMSE", num: 1 },
+     { label: "Persistence", num: 1 }, { label: "Gap", num: 1 }, { label: "p", num: 1 }, { label: "Verdict" }],
+    T_ORDER.map(k => { const t = X.targets[k], m = t.metrics;
+      return [`<span class="sw" style="background:${CITY_COLORS[k]}"></span><b>${T_INFO[k][0]}</b>`, T_INFO[k][1],
+        `${fmt(m["Zero-shot"].RMSE)} ± ${fmt(m["Zero-shot"].RMSE_std)}`, `${fmt(m["In-domain"].RMSE)} ± ${fmt(m["In-domain"].RMSE_std)}`,
+        fmt(m.Persistence.RMSE), `${signed(t.gap, 3)} (${signed(t.gap_pct, 1)}%)`, pFmt(t.ttest.p),
+        SIG(t.ttest.p) ? (t.gap > 0 ? badge("warn", "! Local training needed") : badge("yes", "✓ Patiala model better"))
+                       : badge("yes", "✓ Transfers (no significant gap)")]; }));
+
+  makeSeg($("cr-city"), T_ORDER.map(k => [k, T_INFO[k][0]]), crState.city, k => { crState.city = k; crState.series = null; renderCross(); });
+
+  const key = crState.city, t = X.targets[key], m = t.metrics, name = T_INFO[key][0];
+  kpiTiles($("cr-kpis"), [
+    ["Zero-shot RMSE (Patiala model)", `${fmt(m["Zero-shot"].RMSE)} °C`, `± ${fmt(m["Zero-shot"].RMSE_std)} over 5 seeds · no retraining`],
+    [`In-domain RMSE (${name} model)`, `${fmt(m["In-domain"].RMSE)} °C`, `± ${fmt(m["In-domain"].RMSE_std)} over 5 seeds`],
+    ["Domain-shift gap", `${signed(t.gap_pct, 1)}%`, `${signed(t.gap, 3)} °C · paired t-test p = ${pFmt(t.ttest.p)}`],
+    [`Persistence on ${name}`, `${fmt(m.Persistence.RMSE)} °C`, m["Zero-shot"].RMSE < m.Persistence.RMSE ? "zero-shot beats it" : "zero-shot does not beat it"],
+  ]);
+
+  dotPlot($("cr-dots"), {
+    unit: "°C", xLabel: "Test RMSE (°C)", labelWidth: 170,
+    rows: [
+      { label: "Zero-shot (Patiala)", color: CITY_COLORS.patiala, points: t.rmse_per_seed["Zero-shot"].map((v, j) => ({ v, name: `seed ${DATA.settings.seeds[j]}` })) },
+      { label: `In-domain (${name})`, color: CITY_COLORS[key], points: t.rmse_per_seed["In-domain"].map((v, j) => ({ v, name: `seed ${DATA.settings.seeds[j]}` })) },
+      { label: "Persistence", color: "var(--c-pers)", points: [{ v: m.Persistence.RMSE, name: "deterministic" }] },
+    ],
+  });
+
+  // input shift: both cities on one axis (dumbbell style)
+  $("cr-shift-legend").innerHTML = T_ORDER.map(k => `<span><span class="sw" style="background:${CITY_COLORS[k]}"></span>${T_INFO[k][0]}</span>`).join("");
+  dotPlot($("cr-shift"), {
+    unit: "std", xLabel: "Shift of 2025 mean (Patiala standard deviations)", labelWidth: 110, rowH: 38, signedTicks: true, zeroLine: true, include: [0],
+    rows: Object.keys(t.input_shift).map(f => ({ label: FEAT_PRETTY[f], noMean: true, color: "var(--muted)",
+      points: T_ORDER.map(k => ({ v: X.targets[k].input_shift[f], name: T_INFO[k][0], color: CITY_COLORS[k] })) })),
+  });
+  $("cr-shift-note").innerHTML = `<b>Pressure</b>: Mumbai is ${signed(X.targets.mumbai.input_shift.pressure, 1)} std away because it is at sea level
+    (Patiala is at 257 m), so its surface pressure is always higher. Delhi (214 m) is only ${signed(X.targets.delhi.input_shift.pressure, 1)} std away.
+    Day-to-day temperature changes: Patiala ${fmt(X.patiala_change_std, 2)} °C, Delhi ${fmt(X.targets.delhi.change_std, 2)} °C, Mumbai ${fmt(X.targets.mumbai.change_std, 2)} °C (std).`;
+
+  if (!crState.series) {
+    crState.series = [
+      { name: "Actual", color: "var(--c-actual)", values: t.actual, width: 2.2, locked: true },
+      { name: "Zero-shot (Patiala model)", color: CITY_COLORS.patiala, values: t.predictions["Zero-shot"] },
+      { name: `In-domain (${name} model)`, color: CITY_COLORS[key], values: t.predictions["In-domain"], visible: false },
+      { name: "Persistence", color: "var(--c-pers)", values: t.predictions.Persistence, visible: false, dash: "4 3" },
+    ];
+    crState.range = null;
+    makeChips($("cr-chips"), crState.series, drawCrLine);
+    makeRanges($("cr-range"), t.dates, crState, drawCrLine);
+  }
+  $("cr-line-title").textContent = `${name} forecast vs actual, 2025`;
+  drawCrLine();
+
+  const all = [...t.actual, ...t.predictions["Zero-shot"], ...t.predictions["In-domain"]];
+  const lo = Math.floor(Math.min(...all)) - 0.5, hi = Math.ceil(Math.max(...all)) + 0.5;
+  const m42 = t.metrics_seed42;
+  $("cr-par-zero-title").textContent = `Zero-shot (Patiala model) · RMSE ${fmt(m42["Zero-shot"].RMSE)} °C`;
+  $("cr-par-in-title").textContent = `In-domain (${name} model) · RMSE ${fmt(m42["In-domain"].RMSE)} °C`;
+  parity($("cr-par-zero"), { actual: t.actual, pred: t.predictions["Zero-shot"], dates: t.dates, color: CITY_COLORS.patiala, lo, hi });
+  parity($("cr-par-in"), { actual: t.actual, pred: t.predictions["In-domain"], dates: t.dates, color: CITY_COLORS[key], lo, hi });
+}
+function drawCrLine() {
+  const t = X.targets[crState.city];
+  lineChart($("cr-line"), { dates: t.dates, series: crState.series, range: crState.range, yLabel: "Max temperature (°C)", unit: "°C" });
+}
+
+// ===========================================================================
+// Tab: MODEL & DATA
+// ===========================================================================
+const FEATURES = { temperature_max: ["Max temperature", "°C"], humidity: ["Humidity", "%"], wind_speed: ["Wind speed", "km/h"],
+                   pressure: ["Surface pressure", "hPa"], precipitation: ["Precipitation", "mm"] };
+const mdState = { series: null };
+function renderModel() {
+  $("md-arch-sub").textContent = `Input: ${DATA.settings.window} days × ${DATA.settings.features.length} features. Total trainable weights: ${DATA.total_params.toLocaleString()}.`;
+  $("md-arch").innerHTML = table([{ label: "Layer" }, { label: "What it does" }, { label: "Output shape", num: 1 }, { label: "Weights", num: 1 }],
+    DATA.architecture.map(r => [`<b>${r.layer}</b>`, r.detail, `<span class="layer-shape">${r.shape}</span>`, r.params ? r.params.toLocaleString() : "–"]));
+  const st = DATA.settings;
+  $("md-settings").innerHTML = table([{ label: "Setting" }, { label: "Value" }], [
+    ["Target", "tomorrow's max temperature, predicted as the change from today"],
+    ["Input features", st.features.join(", ")],
+    ["Look-back window", `${st.window} days`],
+    ["Train / test split", `train 2021–2024 (${st.n_train} windows), test 2025 (${S.dates.length} days)`],
+    ["Scaling", "z-score using training-period mean and std only"],
+    ["Loss / optimiser", `MSE · Adam, learning rate ${st.learning_rate}, batch ${st.batch_size}`],
+    ["Early stopping", `last ${Math.round(st.validation_fraction * 100)}% of training as validation, patience ${st.patience}, max ${st.max_epochs} epochs`],
+    ["Random seeds", st.seeds.join(", ")],
+  ]);
+  $("md-selftest").innerHTML = `<b>Browser model check.</b> The Live Forecast tab runs the trained networks in JavaScript. On a stored test input,
+    they reproduce PyTorch's output to within ${SELFTEST_MAX.toExponential(1)} °C: ` +
+    SELFTEST.map(r => `${DATA.city_info[r.key].name} ${signed(r.js, 4)} vs ${signed(r.torch, 4)}`).join(" · ") + ` ${SELFTEST_OK ? badge("yes", "✓ match") : badge("warn", "! mismatch")}`;
+
+  const sel = $("md-feature");
+  if (!sel.options.length) {
+    for (const [k, [label]] of Object.entries(FEATURES)) sel.add(new Option(label, k));
+    sel.value = "temperature_max";
+    sel.onchange = drawExplorer;
+    mdState.series = PRESETS.map(k => ({ name: DATA.city_info[k].name, color: CITY_COLORS[k], key: k }));
+    makeChips($("md-chips"), mdState.series, drawExplorer);
+  }
+  drawExplorer();
+
+  const rows = [];
+  for (const [k, [label, unit]] of Object.entries(FEATURES)) {
+    const row = [`${label} (${unit})`];
+    for (const c of PRESETS) { const v = DATA.cities[c][k]; row.push(`${fmt(mean(v), 1)} <span style="color:var(--muted)">(${fmt(Math.min(...v), 1)} – ${fmt(Math.max(...v), 1)})</span>`); }
+    rows.push(row);
+  }
+  $("md-summary").innerHTML = table([{ label: "Variable" }].concat(PRESETS.map(c => ({ label: DATA.city_info[c].name, num: 1 }))), rows);
+}
+function drawExplorer() {
+  const f = $("md-feature").value, [label, unit] = FEATURES[f];
+  const series = mdState.series.map(s => ({ ...s, values: DATA.cities[s.key][f], width: 1.1 }));
+  lineChart($("md-line"), { dates: DATA.cities.dates, series, yLabel: `${label} (${unit})`, unit,
+                            shadeFrom: DATA.cities.dates.indexOf(DATA.settings.test_start), shadeLabel: "Test year 2025", height: 340 });
+}
+
+// ===========================================================================
+// Tab: FIGURES
+// ===========================================================================
+function renderFigures() {
+  const caps = {
+    "statistical_comparison.png": "Script 03 · (a) forecast vs actual for 2025, (b) RMSE over 5 seeds, (c) daily absolute errors.",
+    "ablation_study.png": "Script 04 · RMSE of each ablation variant and Δ RMSE against the Full model.",
+    "cross_dataset_validation.png": "Script 05 · parity plots and 2025 forecasts for Mumbai and Delhi (zero-shot vs in-domain).",
+  };
+  $("fig-list").innerHTML = Object.entries(DATA.figures).map(([name, b64]) =>
+    `<figure><img alt="${name}" src="data:image/png;base64,${b64}"><figcaption>${caps[name] || name} (<code>results/${name}</code>)</figcaption></figure>`).join("");
+}
+
+// ===========================================================================
+// Tabs, resize and start-up
+// ===========================================================================
+const RENDER = {
+  live: () => { liveInit(); if (!LIVE.loaded) { LIVE.loaded = true; loadLive(); } else if (LIVE.data) renderLive(); },
+  overview: renderOverview, stats: renderStats, ablation: renderAblation, cross: renderCross, model: renderModel, figures: renderFigures,
+};
+let current = "live";
+function show(tab) {
+  current = tab;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === tab));
+  RENDER[tab]();
+  history.replaceState(null, "", "#/" + tab);  // "#/" so the browser does not scroll to the section
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { show(b.dataset.tab); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => {
+  const tab = location.hash.replace("#/", "");
+  if (RENDER[tab] && tab !== current) { show(tab); window.scrollTo(0, 0); }
+});
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (current !== "live" || LIVE.data) RENDER[current](); }, 150); });
+
+$("meta").innerHTML = ["Test year 2025", "5 seeds", "3 cities", `${DATA.total_params.toLocaleString()} weights`]
+  .map(t => `<span class="pill">${t}</span>`).join("");
+$("footer").textContent = `Built by 06_build_dashboard.py on ${DATA.generated} from results/stats_results.json, ablation_results.json and cross_dataset_results.json · Live weather: Open-Meteo.com (CC BY 4.0).`;
+const startTab = location.hash.replace("#/", "");
+show(RENDER[startTab] ? startTab : "live");
+</script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+{
+ "variants": [
+  {
+   "variant": "Full 1D-CNN",
+   "RMSE_mean": 1.7357278422150053,
+   "RMSE_std": 0.013031634454295019,
+   "MAE_mean": 1.2054189205169679,
+   "MAE_std": 0.011403850882872867,
+   "delta_RMSE": 0.0,
+   "delta_RMSE_pct": 0.0,
+   "p_value_vs_full": null,
+   "features": [
+    "temperature_max",
+    "humidity",
+    "wind_speed",
+    "pressure",
+    "precipitation"
+   ],
+   "window": 7,
+   "conv_layers": 2,
+   "rmse_per_seed": [
+    1.717,
+    1.731,
+    1.752,
+    1.736,
+    1.742
+   ]
+  },
+  {
+   "variant": "Abl. 1: 1 conv layer",
+   "RMSE_mean": 1.7282983803441165,
+   "RMSE_std": 0.007521251134605951,
+   "MAE_mean": 1.2055804252624511,
+   "MAE_std": 0.010124521418655805,
+   "delta_RMSE": -0.007429461870888776,
+   "delta_RMSE_pct": -0.42803149723103223,
+   "p_value_vs_full": 0.3862358457431983,
+   "features": [
+    "temperature_max",
+    "humidity",
+    "wind_speed",
+    "pressure",
+    "precipitation"
+   ],
+   "window": 7,
+   "conv_layers": 1,
+   "rmse_per_seed": [
+    1.732,
+    1.722,
+    1.725,
+    1.739,
+    1.723
+   ]
+  },
+  {
+   "variant": "Abl. 2: no Humidity/Pressure",
+   "RMSE_mean": 1.7345263303532785,
+   "RMSE_std": 0.0032204289713454494,
+   "MAE_mean": 1.2059451341629028,
+   "MAE_std": 0.004723956799484406,
+   "delta_RMSE": -0.0012015118617267895,
+   "delta_RMSE_pct": -0.06922236496440078,
+   "p_value_vs_full": 0.8669221486435308,
+   "features": [
+    "temperature_max",
+    "wind_speed",
+    "precipitation"
+   ],
+   "window": 7,
+   "conv_layers": 2,
+   "rmse_per_seed": [
+    1.734,
+    1.738,
+    1.729,
+    1.736,
+    1.735
+   ]
+  },
+  {
+   "variant": "Abl. 3: 3-day window",
+   "RMSE_mean": 1.7249443332815642,
+   "RMSE_std": 0.014330283513817123,
+   "MAE_mean": 1.2078331470489503,
+   "MAE_std": 0.00789099867285425,
+   "delta_RMSE": -0.010783508933441155,
+   "delta_RMSE_pct": -0.6212672673199764,
+   "p_value_vs_full": 0.26239581907675696,
+   "features": [
+    "temperature_max",
+    "humidity",
+    "wind_speed",
+    "pressure",
+    "precipitation"
+   ],
+   "window": 3,
+   "conv_layers": 2,
+   "rmse_per_seed": [
+    1.712,
+    1.725,
+    1.709,
+    1.74,
+    1.739
+   ]
+  }
+ ],
+ "seed_noise": 0.013031634454295019
+}

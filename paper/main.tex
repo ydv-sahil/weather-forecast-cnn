@@ -1,0 +1,435 @@
+% =============================================================================
+%  Statistically Rigorous Evaluation of a 1D-CNN for Next-Day Maximum
+%  Temperature Forecasting  --  IEEE conference paper (IEEEtran)
+%
+%  Compile:  pdflatex main.tex   (run twice)   or upload the paper/ folder to Overleaf.
+%  Figures:  figures/*.pdf, produced by  python 07_paper_assets.py
+%  Every number in this paper comes from results/*.json and paper/paper_numbers.json.
+% =============================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{url}
+
+\newcommand{\degC}{\ensuremath{^{\circ}}C}
+\newcommand{\pmval}[2]{#1\,$\pm$\,#2}
+
+\begin{document}
+
+\title{Statistically Rigorous Evaluation of a One-Dimensional Convolutional Neural Network for Next-Day Maximum Temperature Forecasting: Multi-Seed Testing, Ablation, and Cross-Climate Transfer}
+
+\author{\IEEEauthorblockN{[Author Name]}
+\IEEEauthorblockA{\textit{[Department]} \\
+\textit{[University]}\\
+[City], India \\
+[email address]}
+}
+
+\maketitle
+
+% -----------------------------------------------------------------------------
+\begin{abstract}
+Deep learning is increasingly applied to local weather forecasting, yet reported gains often rest on a single training run and weak baselines. We present a transparent and fully reproducible study of a compact one-dimensional convolutional neural network (1D-CNN, 12{,}929 parameters) that forecasts next-day maximum near-surface air temperature from a seven-day window of five daily variables: maximum temperature, mean relative humidity, maximum wind speed, mean surface pressure, and precipitation. The network learns the day-to-day temperature change as a residual. Using five years (2021--2025) of reanalysis-based daily data for Patiala, India, with a strictly chronological split (training 2021--2024, testing 2025), we evaluate the model with three complementary protocols: (i)~a multi-seed statistical analysis with paired $t$-tests against persistence, ridge regression, and a multilayer perceptron (MLP); (ii)~a seed-replicated ablation of network depth, input variables, and look-back length; and (iii)~zero-shot cross-dataset validation on New Delhi (similar inland climate) and Mumbai (coastal climate). The 1D-CNN attains an RMSE of \pmval{1.736}{0.013}\,\degC{} and an MAE of \pmval{1.205}{0.011}\,\degC{} ($R^2 = 0.931$) and significantly outperforms persistence ($p = 0.027$), but it is statistically indistinguishable from the MLP ($p = 0.33$) and ridge regression ($p = 0.45$). No ablated component changes the RMSE significantly ($|\Delta\mathrm{RMSE}| \le 0.011$\,\degC). Transfer is lossless to New Delhi ($-1.4\%$, $p = 0.10$) but significantly degraded for Mumbai ($+7.8\%$, $p = 0.037$), whose surface pressure lies 4.6 standard deviations outside the training distribution because of altitude. The results show that multi-seed testing, strong baselines, and controlled transfer experiments are essential to separate genuine architectural benefit from run-to-run variance.
+\end{abstract}
+
+\begin{IEEEkeywords}
+convolutional neural networks, temperature forecasting, time series, statistical significance, ablation study, domain shift, reproducibility
+\end{IEEEkeywords}
+
+% -----------------------------------------------------------------------------
+\section{Introduction}
+
+Accurate short-range forecasts of daily maximum temperature support agriculture, public health, and energy planning, particularly in regions such as northern India where pre-monsoon heat extremes are frequent. While numerical weather prediction (NWP) remains the operational standard, data-driven models have advanced rapidly: global learned simulators now rival operational NWP at medium range~\cite{lam2023graphcast,bi2023pangu}, and benchmark datasets have made such comparisons systematic~\cite{rasp2020weatherbench}. At the local scale, compact neural networks trained on single-site time series are attractive because they are inexpensive to train and deploy~\cite{schultz2021deep}.
+
+One-dimensional convolutional neural networks (1D-CNNs) are a natural choice for such series. They share filter weights along time, detect short local patterns, and contain few parameters~\cite{kiranyaz2021survey,bai2018tcn}. However, the empirical case for deep architectures on simple forecasting tasks is often weaker than it appears. Simple linear models remain highly competitive on many forecasting benchmarks~\cite{zeng2023transformers}. Moreover, deep networks show substantial run-to-run variance caused by random initialization and data ordering, so conclusions drawn from a single seed can be misleading~\cite{henderson2018matters,bouthillier2021variance}. Rigorous comparison therefore requires repeated runs, strong baselines, and formal significance testing~\cite{dietterich1998tests,demsar2006comparisons}, together with temporally valid data splits that avoid leakage~\cite{bergmeir2012cv,kaufman2012leakage}.
+
+This paper applies such a protocol to a deliberately small and fully interpretable 1D-CNN for next-day maximum temperature. Our contributions are:
+\begin{itemize}
+\item A reproducible pipeline that downloads five years of daily reanalysis-based data for three Indian cities and trains a 12{,}929-parameter 1D-CNN with a residual (day-to-day change) target.
+\item A multi-seed statistical evaluation (five seeds) against persistence, ridge regression, and an MLP, using paired $t$-tests at the seed level and the day level, including a check of serial correlation.
+\item A seed-replicated ablation study of network depth, input variables, and temporal window, assessed against the measured seed-to-seed noise.
+\item A controlled cross-dataset experiment contrasting \emph{near} transfer (New Delhi) with \emph{far} transfer (Mumbai), with the gap explained through quantified input covariate shift.
+\item A browser-based dashboard that runs the trained network on live data, with a numerical equivalence check against the reference PyTorch implementation.
+\end{itemize}
+
+The remainder of the paper is organized as follows. Section~\ref{sec:related} reviews related work, Section~\ref{sec:data} describes the data, Section~\ref{sec:method} presents the model and evaluation protocols, Section~\ref{sec:setup} details the experimental setup, Section~\ref{sec:results} reports the results, Section~\ref{sec:discussion} discusses their implications and limitations, and Section~\ref{sec:conclusion} concludes.
+
+% -----------------------------------------------------------------------------
+\section{Related Work}\label{sec:related}
+
+\textit{Data-driven weather prediction.} Learned global models such as GraphCast~\cite{lam2023graphcast} and Pangu-Weather~\cite{bi2023pangu}, trained on the ERA5 reanalysis~\cite{hersbach2020era5}, now match or exceed operational NWP skill on many variables, and WeatherBench established common evaluation practice~\cite{rasp2020weatherbench}. Schultz \textit{et al.}~\cite{schultz2021deep} discuss the conditions under which deep learning can complement NWP. Our study addresses the much smaller, site-level problem in which the questions concern model selection and evaluation rather than raw scale.
+
+\textit{Convolutional models for time series.} 1D-CNNs have been applied widely to signals and sensor data~\cite{kiranyaz2021survey}, and temporal convolutional networks perform competitively with recurrent networks for sequence modelling~\cite{bai2018tcn}. Reviews of deep time-series classification report strong CNN baselines~\cite{ismailfawaz2019review}. At the same time, Zeng \textit{et al.}~\cite{zeng2023transformers} showed that a one-layer linear model can outperform far more complex architectures on standard forecasting benchmarks, which motivates the strong linear baseline used here.
+
+\textit{Evaluation methodology.} Dietterich~\cite{dietterich1998tests} and Dem\v{s}ar~\cite{demsar2006comparisons} established statistical tests for comparing learning algorithms. Henderson \textit{et al.}~\cite{henderson2018matters} and Bouthillier \textit{et al.}~\cite{bouthillier2021variance} demonstrated that random seeds alone can produce differences comparable to claimed improvements. For temporal data, random cross-validation can overstate accuracy, and chronological evaluation is preferred~\cite{bergmeir2012cv,hewamalage2023pitfalls}. Ablation studies are the standard tool for attributing performance to model components~\cite{meyes2019ablation}.
+
+\textit{Dataset shift.} When the input distribution at deployment differs from that of training (covariate shift), model performance can degrade unpredictably~\cite{quinonero2009shift}. We quantify this shift explicitly for each target city.
+
+% -----------------------------------------------------------------------------
+\section{Data}\label{sec:data}
+
+Daily data for 1~January 2021 to 31~December 2025 (1826 days per site) were obtained from the Open-Meteo Historical Weather API~\cite{openmeteo}, which serves reanalysis products based primarily on ECMWF ERA5~\cite{hersbach2020era5}, aggregated to local (Asia/Kolkata) calendar days. Five variables were used: daily maximum 2-m air temperature $T$ (\degC), mean 2-m relative humidity (\%), maximum 10-m wind speed (km/h), mean surface pressure (hPa), and total precipitation (mm). A complete daily calendar was enforced and gaps were to be filled by linear interpolation. In practice, no value was missing at any site.
+
+Three sites were selected (Table~\ref{tab:sites}, Fig.~\ref{fig:data}). \emph{Patiala} (Dataset~A) is an inland city in Punjab with hot summers and cool winters and is used for training and primary testing. \emph{New Delhi} (Dataset~C) lies about 250\,km away on the same Indo-Gangetic plain and provides a near-domain test. \emph{Mumbai} (Dataset~B) is a coastal city at sea level with a strongly maritime climate and provides a far-domain test. Daily maximum temperature is highly persistent at all sites (lag-1 autocorrelation 0.970, 0.973, and 0.901 for Patiala, New Delhi, and Mumbai). The standard deviation of the day-to-day change, which bounds the difficulty of the residual task, is 1.73, 1.60, and 1.22\,\degC, respectively.
+
+\begin{table}[!t]
+\caption{Study Sites and Descriptive Statistics (2021--2025, Mean $\pm$ Standard Deviation)}
+\label{tab:sites}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & Patiala (A) & Mumbai (B) & New Delhi (C) \\
+\midrule
+Latitude (\textdegree N) & 30.34 & 19.08 & 28.61 \\
+Longitude (\textdegree E) & 76.39 & 72.88 & 77.21 \\
+Grid elevation (m) & 257 & 6 & 214 \\
+Setting & inland & coastal & inland \\
+\midrule
+Max.\ temperature (\degC) & \pmval{29.6}{7.1} & \pmval{30.9}{2.7} & \pmval{30.5}{6.9} \\
+Rel.\ humidity (\%) & \pmval{66.6}{19.1} & \pmval{72.0}{15.3} & \pmval{61.8}{19.9} \\
+Max.\ wind speed (km/h) & \pmval{14.2}{4.5} & \pmval{18.5}{4.9} & \pmval{14.8}{5.4} \\
+Surface pressure (hPa) & \pmval{979.2}{6.2} & \pmval{1008.2}{3.5} & \pmval{984.0}{6.4} \\
+Precipitation (mm/day) & \pmval{2.0}{6.3} & \pmval{6.7}{15.9} & \pmval{2.3}{7.6} \\
+Std.\ of daily $\Delta T$ (\degC) & 1.73 & 1.22 & 1.60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_data.pdf}
+\caption{Daily data for the three sites, 2021--2025. (a) Maximum temperature: Patiala and New Delhi share a large seasonal cycle, whereas Mumbai's is damped by the sea. (b) Surface pressure: Mumbai is offset by approximately 29\,hPa owing to its lower altitude. The shaded region is the test year 2025.}
+\label{fig:data}
+\end{figure*}
+
+% -----------------------------------------------------------------------------
+\section{Methodology}\label{sec:method}
+
+\subsection{Problem Formulation}
+Let $\mathbf{x}_t \in \mathbb{R}^{5}$ denote the five variables on day $t$ and $T_t$ the maximum temperature. The input is the window $\mathbf{X}_t = [\mathbf{x}_{t-6}, \ldots, \mathbf{x}_{t}] \in \mathbb{R}^{7\times 5}$. Rather than regressing $T_{t+1}$ directly, every model learns the residual $\Delta_{t+1} = T_{t+1} - T_t$, and the forecast is
+\begin{equation}
+\hat{T}_{t+1} = T_t + f_{\theta}\big(\tilde{\mathbf{X}}_t\big),
+\label{eq:residual}
+\end{equation}
+where $\tilde{\mathbf{X}}_t$ is the standardized window. With $f_\theta \equiv 0$, \eqref{eq:residual} reduces to the persistence forecast, so every learned model is anchored to persistence and has to improve on it. This formulation is analogous to residual learning~\cite{he2016resnet}.
+
+\subsection{Preprocessing and Chronological Split}
+A sample belongs to the test set if its target day $t{+}1$ falls in 2025 (365 samples) and to the training set otherwise (1454 samples for Patiala). Because the split is defined on target days, the test set is identical for every window length and feature subset. Each feature $j$ is standardized as $\tilde{x}_{t,j} = (x_{t,j} - \mu_j)/\sigma_j$, with $\mu_j$ and $\sigma_j$ estimated on the training period only, which prevents information from the test year leaking into training~\cite{kaufman2012leakage}.
+
+\subsection{1D-CNN Architecture}
+The network (Fig.~\ref{fig:arch}) treats the five variables as input channels and convolves along time. Each convolutional layer $l$ computes
+\begin{equation}
+h^{(l)}_{c,\tau} = \mathrm{ReLU}\Big(b^{(l)}_c + \sum_{c'}\sum_{k=0}^{2} W^{(l)}_{c,c',k}\, h^{(l-1)}_{c',\,\tau+k-1}\Big),
+\label{eq:conv}
+\end{equation}
+with kernel size 3 and zero padding of one step, so the temporal length of 7 is preserved~\cite{nair2010relu}. Two such layers with 32 and 64 filters are followed by max pooling (size 2, length $7 \rightarrow 3$), flattening to 192 features, a dense layer of 32 ReLU units, and a linear output unit. The parameter counts are 512, 6{,}208, 6{,}176, and 33 for the four weighted layers, giving 12{,}929 in total. After two applications of \eqref{eq:conv} the receptive field spans five days, and the dense layers combine information across the full window.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_arch.pdf}
+\caption{Architecture of the 1D-CNN. The network predicts the temperature change $\Delta\hat{T}_{t+1}$, which is added to the current maximum temperature $T_t$ to obtain the forecast.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Baselines}
+Three baselines are evaluated on identical data: (i)~\emph{Persistence}, $\hat{T}_{t+1} = T_t$; (ii)~\emph{Ridge regression}~\cite{hoerl1970ridge} on the flattened 35-dimensional standardized window with $\alpha = 1$ and the same residual target; and (iii)~an \emph{MLP} with one hidden layer of 64 ReLU units (2{,}369 parameters) on the flattened window, trained with exactly the same procedure and seeds as the CNN. The MLP isolates the contribution of convolution, because it has no notion of temporal order.
+
+\subsection{Training}
+Neural models minimize the mean squared error of the residual using Adam~\cite{kingma2015adam} (learning rate $10^{-3}$, mini-batches of 32). The most recent 15\% of the training windows (218 samples, mid-2024 onward) form a chronological validation set. Training stops when the validation loss has not improved for 10 epochs (maximum 100), and the best weights are restored~\cite{prechelt1998early}. A seed fixes weight initialization and mini-batch order, which makes every run exactly reproducible.
+
+\subsection{Evaluation Metrics}
+On the $n = 365$ test days we report
+\begin{align}
+\mathrm{RMSE} &= \sqrt{\tfrac{1}{n}\textstyle\sum_i (T_i - \hat{T}_i)^2}, \qquad
+\mathrm{MAE} = \tfrac{1}{n}\textstyle\sum_i |T_i - \hat{T}_i|, \nonumber\\
+R^2 &= 1 - \textstyle\sum_i (T_i - \hat{T}_i)^2 \big/ \textstyle\sum_i (T_i - \bar{T})^2,
+\end{align}
+and the mean-squared-error skill score relative to persistence, $\mathrm{SS} = 1 - \mathrm{MSE}/\mathrm{MSE}_{\mathrm{pers}}$~\cite{murphy1988skill}.
+
+\subsection{Statistical Protocol (Evaluation 1)}
+The CNN and MLP are trained with five seeds $s \in \{42, 101, 202, 303, 404\}$, and results are reported as mean $\pm$ sample standard deviation. Two paired $t$-tests are applied~\cite{dietterich1998tests,virtanen2020scipy}. At the \emph{seed level}, the differences $d_s = \mathrm{RMSE}^{\mathrm{CNN}}_s - \mathrm{RMSE}^{\mathrm{MLP}}_s$ give
+\begin{equation}
+t = \frac{\bar{d}}{s_d/\sqrt{m}}, \qquad m = 5,\ \ \nu = 4 .
+\end{equation}
+At the \emph{day level}, the absolute errors of each neural model are averaged over the seeds and compared day by day with each baseline ($\nu = 364$). Because daily errors may be serially correlated, we also compute the lag-1 autocorrelation $r_1$ of the daily differences and the effective sample size $n_{\mathrm{eff}} = n(1-r_1)/(1+r_1)$~\cite{wilks2019statistical}, and we repeat the test with $n_{\mathrm{eff}}$. The significance level is $\alpha = 0.05$.
+
+\subsection{Ablation Protocol (Evaluation 2)}
+Three variants each remove one component of the full model: A1, a single convolutional layer; A2, humidity and pressure removed (three inputs); and A3, a 3-day instead of a 7-day window. Each variant is retrained with the same five seeds and tested on the same 365 days. We report $\Delta\mathrm{RMSE} = \mathrm{RMSE}_{\mathrm{variant}} - \mathrm{RMSE}_{\mathrm{full}}$ and a seed-paired $t$-test against the full model. Positive values indicate that the removed component was beneficial.
+
+\subsection{Cross-Dataset Protocol (Evaluation 3)}
+For each target city, the Patiala model of seed $s$ is applied without retraining (\emph{zero-shot}), using Patiala's standardization statistics, since nothing about the target is assumed known. It is compared with an identical model of the same seed trained on the target city's own 2021--2024 data (\emph{in-domain}), and the domain-shift gap $\mathrm{RMSE}_{\mathrm{zero}} - \mathrm{RMSE}_{\mathrm{in}}$ is tested with a seed-paired $t$-test. Input covariate shift~\cite{quinonero2009shift} is quantified per feature as $\delta_j = (\bar{x}^{\,\mathrm{target}}_j - \mu^{A}_j)/\sigma^{A}_j$, using the 2025 target-city mean.
+
+% -----------------------------------------------------------------------------
+\section{Experimental Setup}\label{sec:setup}
+
+The pipeline was implemented in Python~3.14 with PyTorch~2.15~\cite{paszke2019pytorch}, scikit-learn~1.9~\cite{pedregosa2011sklearn}, SciPy~1.18~\cite{virtanen2020scipy}, pandas, and Matplotlib. All 45 network trainings (10 for Evaluation~1, 20 for Evaluation~2, and 15 for Evaluation~3), together with data processing, statistics, and figure generation, complete in about two minutes on a laptop CPU (Intel Core i5-13500H) without a GPU. Hyperparameters were fixed a priori and not tuned. As a reproducibility check, retraining the seed-42 Patiala model reproduces the stored model exactly.
+
+The trained networks are also deployed in a self-contained HTML dashboard. Its JavaScript re-implementation of the forward pass reproduces the PyTorch outputs on stored test inputs to within $6.4\times 10^{-7}$\,\degC{} and produces next-day forecasts from live Open-Meteo data. The dashboard serves demonstration only and is not used in any evaluation.
+
+% -----------------------------------------------------------------------------
+\section{Results}\label{sec:results}
+
+\subsection{Forecast Accuracy}
+Table~\ref{tab:main} summarizes test-year performance on Patiala, and Fig.~\ref{fig:forecast} shows the CNN forecast. All learned models closely track the observed series, with $R^2 \approx 0.93$. The CNN achieves the lowest MAE (1.205\,\degC), whereas ridge regression achieves the lowest RMSE (1.698\,\degC) and the highest skill score (7.5\%). The CNN's skill relative to persistence is 3.3\%. The neural models differ from one another by less than their seed-to-seed standard deviations (0.013\,\degC). As Fig.~\ref{fig:forecast}(b) shows, abrupt drops in temperature are forecast late by all methods, a characteristic signature of persistence-anchored forecasts.
+
+\begin{table}[!t]
+\caption{Test Performance on Patiala, 2025 ($n = 365$ Days). Neural Models: Mean $\pm$ Std over Five Seeds}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & RMSE (\degC) & MAE (\degC) & $R^2$ & SS (\%) \\
+\midrule
+1D-CNN (ours) & \pmval{1.736}{0.013} & \textbf{\pmval{1.205}{0.011}} & 0.931 & 3.3 \\
+MLP & \pmval{1.724}{0.013} & \pmval{1.214}{0.020} & 0.932 & 4.6 \\
+Ridge regression & \textbf{1.698} & 1.221 & \textbf{0.934} & \textbf{7.5} \\
+Persistence & 1.765 & 1.229 & 0.929 & 0.0 \\
+\bottomrule
+\multicolumn{5}{@{}l@{}}{\scriptsize SS: MSE skill score vs.\ persistence, computed from the mean RMSE.}
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_forecast.pdf}
+\caption{Next-day maximum temperature forecasts for Patiala in the test year 2025 (seed-42 model). (a) Full year. (b) Pre-monsoon detail, showing the one-day lag of persistence and the partial correction learned by the CNN.}
+\label{fig:forecast}
+\end{figure*}
+
+\subsection{Statistical Significance}
+Fig.~\ref{fig:seeds} shows the RMSE of every training run. The CNN and MLP distributions overlap, and the seed-level paired tests detect no difference in RMSE ($t = +1.108$, $p = 0.330$) or in MAE ($t = -0.608$, $p = 0.576$) (Table~\ref{tab:ttests}). At the day level, the CNN is significantly more accurate than persistence (mean absolute error reduced by 0.024\,\degC, $p = 0.027$), but not significantly different from the MLP ($p = 0.669$) or ridge regression ($p = 0.446$). The daily error differences are essentially uncorrelated ($|r_1| \le 0.046$), so the autocorrelation correction changes none of the conclusions. For the persistence comparison, $n_{\mathrm{eff}} = 362$ and $p = 0.027$.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_seeds.pdf}
+\caption{Test RMSE of each of the five training runs for the CNN and MLP (markers), with mean $\pm$ standard deviation (bars). The deterministic baselines are shown as vertical lines.}
+\label{fig:seeds}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Paired $t$-Tests (Negative $t$: the 1D-CNN Has Lower Error)}
+\label{tab:ttests}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrc@{}}
+\toprule
+Comparison & Unit (df) & $t$ & $p$ & $p_{\mathrm{adj}}$ & Sig. \\
+\midrule
+CNN vs.\ MLP (RMSE) & seeds (4) & $+1.108$ & 0.330 & -- & no \\
+CNN vs.\ MLP (MAE) & seeds (4) & $-0.608$ & 0.576 & -- & no \\
+CNN vs.\ MLP & days (364) & $-0.428$ & 0.669 & 0.669 & no \\
+CNN vs.\ Ridge & days (364) & $-0.764$ & 0.446 & 0.446 & no \\
+CNN vs.\ Persistence & days (364) & $-2.227$ & 0.027 & 0.027 & yes \\
+\bottomrule
+\multicolumn{6}{@{}l@{}}{\scriptsize $p_{\mathrm{adj}}$: recomputed with effective sample size $n_{\mathrm{eff}}$ from lag-1 autocorrelation.}
+\end{tabular}
+\end{table}
+
+\subsection{Seasonal Analysis}
+Table~\ref{tab:season} breaks the error down by Indian meteorological season (seed-42 neural models). The CNN has the lowest MAE in winter and in the pre-monsoon season, where it improves on persistence by 5.5\% (1.495 vs.\ 1.583\,\degC), the largest seasonal gain observed. Ridge regression is best during the monsoon, and persistence is best in the calm post-monsoon period. Because these results are based on a single seed and on 61 to 122 days per season, we treat them as descriptive.
+
+\begin{table}[!t]
+\caption{Seasonal MAE (\degC) on Patiala, 2025 (Seed-42 Neural Models)}
+\label{tab:season}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Season & Days & 1D-CNN & MLP & Ridge & Persist. \\
+\midrule
+Winter (DJF) & 90 & \textbf{1.063} & 1.073 & 1.093 & 1.114 \\
+Pre-monsoon (MAM) & 92 & \textbf{1.495} & 1.545 & 1.587 & 1.583 \\
+Monsoon (JJAS) & 122 & 1.250 & 1.299 & \textbf{1.236} & 1.284 \\
+Post-monsoon (ON) & 61 & 0.779 & 0.963 & 0.826 & \textbf{0.756} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Ablation Study}
+Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation} report the ablation results. None of the three removals degrades the model. All changes are slightly negative, their magnitudes ($\le 0.011$\,\degC, $\le 0.6\%$) are within the seed noise of the full model ($\pm 0.013$\,\degC), and none is significant ($p \ge 0.26$). Neither the second convolutional layer, nor humidity and pressure, nor the four oldest days of the window contributes measurably to next-day maximum-temperature skill at this site.
+
+\begin{table}[!t]
+\caption{Ablation Study on Patiala, 2025 (Mean $\pm$ Std over Five Seeds)}
+\label{tab:ablation}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccrr@{}}
+\toprule
+Variant & RMSE (\degC) & MAE (\degC) & $\Delta$RMSE & $p$ \\
+\midrule
+Full model$^{\ast}$ & \pmval{1.736}{0.013} & \pmval{1.205}{0.011} & -- & -- \\
+A1: one conv.\ layer & \pmval{1.728}{0.008} & \pmval{1.206}{0.010} & $-0.007$ & 0.386 \\
+A2: no RH \& pressure & \pmval{1.735}{0.003} & \pmval{1.206}{0.005} & $-0.001$ & 0.867 \\
+A3: 3-day window & \pmval{1.725}{0.014} & \pmval{1.208}{0.008} & $-0.011$ & 0.262 \\
+\bottomrule
+\multicolumn{5}{@{}l@{}}{\scriptsize $^{\ast}$Two conv.\ layers, five input variables, 7-day window. RH: relative humidity.}
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_ablation.pdf}
+\caption{Change in RMSE when each component is removed (bars: mean over seeds; whiskers: $\pm 1$ std of the paired difference). The grey band marks $\pm 1$ std of the full model across seeds.}
+\label{fig:ablation}
+\end{figure}
+
+\subsection{Cross-Dataset Validation}
+Table~\ref{tab:cross} and Fig.~\ref{fig:cross} contrast near and far transfer. For \emph{New Delhi}, the Patiala model applied without retraining performs at least as well as a model trained locally ($-0.026$\,\degC, $-1.4\%$, $p = 0.102$) and outperforms persistence. All inputs remain within $0.8\,\sigma_A$ of the training distribution. For \emph{Mumbai}, the zero-shot model is significantly worse than the in-domain model ($+0.094$\,\degC, $+7.8\%$, $p = 0.037$) and also worse than persistence (1.294 vs.\ 1.220\,\degC). Mumbai's surface pressure is shifted by $+4.63\,\sigma_A$ (Fig.~\ref{fig:cross}c), a consequence of its 251\,m lower elevation rather than of different weather. The zero-shot performance on Mumbai is also unstable across seeds (std 0.075\,\degC vs.\ 0.013\,\degC at home), indicating that each network extrapolates differently into the unseen input range.
+
+\begin{table}[!t]
+\caption{Cross-Dataset Validation, 2025 (Mean $\pm$ Std over Five Seeds). Zero-Shot: Patiala Model Without Retraining}
+\label{tab:cross}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Target & Model & RMSE (\degC) & MAE (\degC) & $R^2$ \\
+\midrule
+Patiala (A) & home reference & \pmval{1.736}{0.013} & 1.205 & 0.931 \\
+\midrule
+New Delhi (C) & zero-shot & \pmval{1.763}{0.026} & 1.288 & 0.923 \\
+ & in-domain & \pmval{1.789}{0.003} & 1.297 & 0.920 \\
+ & persistence & 1.796 & 1.302 & 0.920 \\
+ & \multicolumn{4}{l}{gap $-0.026$\,\degC{} ($-1.4\%$), $t = -2.11$, $p = 0.102$} \\
+\midrule
+Mumbai (B) & zero-shot & \pmval{1.294}{0.075} & 0.964 & 0.790 \\
+ & in-domain & \pmval{1.200}{0.010} & 0.904 & 0.820 \\
+ & persistence & 1.220 & 0.898 & 0.814 \\
+ & \multicolumn{4}{l}{gap $+0.094$\,\degC{} ($+7.8\%$), $t = +3.08$, $p = 0.037$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_cross.pdf}
+\caption{Cross-dataset validation. (a), (b) Test RMSE of the five zero-shot (Patiala-trained) and in-domain runs for New Delhi and Mumbai, with means $\pm$ std and persistence (dotted). (c) Input covariate shift of each target city in units of Patiala's standard deviation, $\sigma_A$.}
+\label{fig:cross}
+\end{figure*}
+
+% -----------------------------------------------------------------------------
+\section{Discussion}\label{sec:discussion}
+
+\textit{Why does the CNN not outperform simpler models?} Next-day maximum temperature is dominated by persistence (lag-1 autocorrelation 0.97), so only the small residual $\Delta_{t+1}$ remains to be learned. Even the best model, ridge regression, reduces the persistence MSE by only 7.5\%. A linear function of the recent window already captures most of this limited predictable signal, which leaves little room for the non-linear capacity of the CNN to help. This agrees with evidence that linear models are strong forecasting baselines~\cite{zeng2023transformers}, and the ablation confirms it: depth, two of the input variables, and most of the window can be removed without measurable loss. The CNN's advantage in MAE and in the pre-monsoon season, together with its disadvantage in RMSE, suggests that it is slightly more accurate on typical days but less accurate on rare large changes. Testing this hypothesis would require more seeds and more test years.
+
+\textit{Value of the protocol.} A single-run evaluation would have produced different, and in some cases opposite, conclusions. The CNN's best run (RMSE 1.717\,\degC) is better than the MLP's mean (1.724\,\degC), whereas its worst run (1.752\,\degC) is worse than every MLP run, so a single comparison could favour either model. In the cross-dataset experiment, a single seed suggested a Mumbai gap of $+3.4\%$ and a New Delhi gap of $-2.9\%$, whereas five seeds give $+7.8\%$ (significant) and $-1.4\%$ (not significant). Reporting seed distributions, strong baselines, and significance tests is therefore necessary even for small models~\cite{henderson2018matters,bouthillier2021variance}.
+
+\textit{Transferability.} The cross-dataset results follow the measured covariate shift. Transfer to a climatically similar city incurs no penalty, whereas transfer to a city whose inputs lie far outside the training range does, and it also becomes seed-sensitive. The dominant shift for Mumbai stems from surface pressure, which reflects altitude in addition to synoptic state. Using mean-sea-level pressure, standardizing inputs per site, or training on several sites are therefore natural remedies. The residual formulation limits the damage, because forecasts remain anchored to the observed temperature at the target site.
+
+\textit{Limitations.} (i)~A single test year was used, and the residual target and early stopping were adopted after preliminary experiments on that year with an earlier configuration that regressed absolute temperature (test RMSE 2.02\,\degC). No further tuning was performed, but an additional held-out year would remove this potential bias. (ii)~Five seeds give limited statistical power for very small effects. (iii)~The seasonal analysis and the figures use one seed. (iv)~Reanalysis data are smoother than station observations. (v)~Only one variable and a one-day horizon were studied. Convolutional temporal features may matter more for multi-day horizons, additional variables, or larger multi-site datasets.
+
+% -----------------------------------------------------------------------------
+\section{Conclusion}\label{sec:conclusion}
+
+We evaluated a compact, interpretable 1D-CNN for next-day maximum temperature forecasting with three complementary protocols. The model is accurate (MAE 1.205\,\degC, $R^2 = 0.931$) and significantly better than persistence, but it is statistically indistinguishable from an MLP and from ridge regression, and none of its components contributes measurably according to a seed-replicated ablation. The model transfers without loss to a climatically similar city but degrades significantly under strong covariate shift, which we trace to an altitude-induced pressure offset. For short-horizon local temperature forecasting, simple models are therefore sufficient, and multi-seed, baseline-controlled evaluation is essential to justify any additional architectural complexity. Future work will consider multi-day horizons, altitude-invariant inputs, and multi-site training.
+
+\section*{Data and Code Availability}
+All scripts that download the data, train and evaluate the models, and regenerate every table and figure in this paper are provided with the project. The weather data are from Open-Meteo~\cite{openmeteo} (CC~BY~4.0), based on Copernicus ERA5 reanalysis~\cite{hersbach2020era5}.
+
+% -----------------------------------------------------------------------------
+\begin{thebibliography}{00}
+
+\bibitem{lam2023graphcast}
+R.~Lam \textit{et al.}, ``Learning skillful medium-range global weather forecasting,'' \textit{Science}, vol.~382, no.~6677, pp.~1416--1421, 2023.
+
+\bibitem{bi2023pangu}
+K.~Bi, L.~Xie, H.~Zhang, X.~Chen, X.~Gu, and Q.~Tian, ``Accurate medium-range global weather forecasting with 3D neural networks,'' \textit{Nature}, vol.~619, pp.~533--538, 2023.
+
+\bibitem{rasp2020weatherbench}
+S.~Rasp, P.~D.~Dueben, S.~Scher, J.~A.~Weyn, S.~Mouatadid, and N.~Thuerey, ``WeatherBench: A benchmark data set for data-driven weather forecasting,'' \textit{J. Adv. Model. Earth Syst.}, vol.~12, no.~11, Art.~no.~e2020MS002203, 2020.
+
+\bibitem{schultz2021deep}
+M.~G.~Schultz \textit{et al.}, ``Can deep learning beat numerical weather prediction?'' \textit{Philos. Trans. R. Soc. A}, vol.~379, no.~2194, Art.~no.~20200097, 2021.
+
+\bibitem{kiranyaz2021survey}
+S.~Kiranyaz, O.~Avci, O.~Abdeljaber, T.~Ince, M.~Gabbouj, and D.~J.~Inman, ``1D convolutional neural networks and applications: A survey,'' \textit{Mech. Syst. Signal Process.}, vol.~151, Art.~no.~107398, 2021.
+
+\bibitem{bai2018tcn}
+S.~Bai, J.~Z.~Kolter, and V.~Koltun, ``An empirical evaluation of generic convolutional and recurrent networks for sequence modeling,'' 2018, \textit{arXiv:1803.01271}.
+
+\bibitem{zeng2023transformers}
+A.~Zeng, M.~Chen, L.~Zhang, and Q.~Xu, ``Are transformers effective for time series forecasting?'' in \textit{Proc. AAAI Conf. Artif. Intell.}, vol.~37, no.~9, 2023, pp.~11121--11128.
+
+\bibitem{henderson2018matters}
+P.~Henderson, R.~Islam, P.~Bachman, J.~Pineau, D.~Precup, and D.~Meger, ``Deep reinforcement learning that matters,'' in \textit{Proc. AAAI Conf. Artif. Intell.}, vol.~32, 2018.
+
+\bibitem{bouthillier2021variance}
+X.~Bouthillier \textit{et al.}, ``Accounting for variance in machine learning benchmarks,'' in \textit{Proc. Mach. Learn. Syst. (MLSys)}, vol.~3, 2021.
+
+\bibitem{dietterich1998tests}
+T.~G.~Dietterich, ``Approximate statistical tests for comparing supervised classification learning algorithms,'' \textit{Neural Comput.}, vol.~10, no.~7, pp.~1895--1923, 1998.
+
+\bibitem{demsar2006comparisons}
+J.~Dem\v{s}ar, ``Statistical comparisons of classifiers over multiple data sets,'' \textit{J. Mach. Learn. Res.}, vol.~7, pp.~1--30, 2006.
+
+\bibitem{bergmeir2012cv}
+C.~Bergmeir and J.~M.~Ben\'{i}tez, ``On the use of cross-validation for time series predictor evaluation,'' \textit{Inf. Sci.}, vol.~191, pp.~192--213, 2012.
+
+\bibitem{kaufman2012leakage}
+S.~Kaufman, S.~Rosset, C.~Perlich, and O.~Stitelman, ``Leakage in data mining: Formulation, detection, and avoidance,'' \textit{ACM Trans. Knowl. Discov. Data}, vol.~6, no.~4, pp.~1--21, 2012.
+
+\bibitem{hersbach2020era5}
+H.~Hersbach \textit{et al.}, ``The ERA5 global reanalysis,'' \textit{Q. J. R. Meteorol. Soc.}, vol.~146, no.~730, pp.~1999--2049, 2020.
+
+\bibitem{ismailfawaz2019review}
+H.~Ismail~Fawaz, G.~Forestier, J.~Weber, L.~Idoumghar, and P.-A.~Muller, ``Deep learning for time series classification: A review,'' \textit{Data Min. Knowl. Discov.}, vol.~33, no.~4, pp.~917--963, 2019.
+
+\bibitem{hewamalage2023pitfalls}
+H.~Hewamalage, K.~Ackermann, and C.~Bergmeir, ``Forecast evaluation for data scientists: Common pitfalls and best practices,'' \textit{Data Min. Knowl. Discov.}, vol.~37, no.~2, pp.~788--832, 2023.
+
+\bibitem{meyes2019ablation}
+R.~Meyes, M.~Lu, C.~W.~de~Puiseau, and T.~Meisen, ``Ablation studies in artificial neural networks,'' 2019, \textit{arXiv:1901.08644}.
+
+\bibitem{quinonero2009shift}
+J.~Qui\~{n}onero-Candela, M.~Sugiyama, A.~Schwaighofer, and N.~D.~Lawrence, Eds., \textit{Dataset Shift in Machine Learning}. Cambridge, MA, USA: MIT Press, 2009.
+
+\bibitem{openmeteo}
+Open-Meteo, ``Historical weather API.'' [Online]. Available: \url{https://open-meteo.com/en/docs/historical-weather-api} (accessed Nov.~27, 2026).
+
+\bibitem{he2016resnet}
+K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \textit{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2016, pp.~770--778.
+
+\bibitem{nair2010relu}
+V.~Nair and G.~E.~Hinton, ``Rectified linear units improve restricted Boltzmann machines,'' in \textit{Proc. 27th Int. Conf. Mach. Learn. (ICML)}, 2010, pp.~807--814.
+
+\bibitem{hoerl1970ridge}
+A.~E.~Hoerl and R.~W.~Kennard, ``Ridge regression: Biased estimation for nonorthogonal problems,'' \textit{Technometrics}, vol.~12, no.~1, pp.~55--67, 1970.
+
+\bibitem{kingma2015adam}
+D.~P.~Kingma and J.~Ba, ``Adam: A method for stochastic optimization,'' in \textit{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2015.
+
+\bibitem{prechelt1998early}
+L.~Prechelt, ``Early stopping---but when?'' in \textit{Neural Networks: Tricks of the Trade}, G.~B.~Orr and K.-R.~M\"{u}ller, Eds. Berlin, Germany: Springer, 1998, pp.~55--69.
+
+\bibitem{murphy1988skill}
+A.~H.~Murphy, ``Skill scores based on the mean square error and their relationships to the correlation coefficient,'' \textit{Mon. Weather Rev.}, vol.~116, no.~12, pp.~2417--2424, 1988.
+
+\bibitem{virtanen2020scipy}
+P.~Virtanen \textit{et al.}, ``SciPy 1.0: Fundamental algorithms for scientific computing in Python,'' \textit{Nat. Methods}, vol.~17, pp.~261--272, 2020.
+
+\bibitem{wilks2019statistical}
+D.~S.~Wilks, \textit{Statistical Methods in the Atmospheric Sciences}, 4th~ed. Amsterdam, The Netherlands: Elsevier, 2019.
+
+\bibitem{paszke2019pytorch}
+A.~Paszke \textit{et al.}, ``PyTorch: An imperative style, high-performance deep learning library,'' in \textit{Adv. Neural Inf. Process. Syst.}, vol.~32, 2019, pp.~8024--8035.
+
+\bibitem{pedregosa2011sklearn}
+F.~Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,'' \textit{J. Mach. Learn. Res.}, vol.~12, pp.~2825--2830, 2011.
+
+\end{thebibliography}
+
+\end{document}
